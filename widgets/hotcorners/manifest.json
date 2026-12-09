@@ -1,0 +1,8 @@
+{
+  "id": "hotcorners",
+  "type": "widget",
+  "title": "Hot corners",
+  "description": "Wheel zones at the top screen edges: scroll the left corner for brightness, the right corner for volume, with a glass pill OSD",
+  "version": 2,
+  "released": "2026-12-04"
+}

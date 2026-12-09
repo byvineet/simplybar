@@ -1,0 +1,8 @@
+{
+  "id": "battery",
+  "type": "widget",
+  "title": "Battery",
+  "description": "Battery level: compact hover card, full battery panel on click",
+  "version": 1,
+  "released": "2026-12-04"
+}

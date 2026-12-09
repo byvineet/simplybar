@@ -1,0 +1,8 @@
+{
+  "id": "weather",
+  "type": "widget",
+  "title": "Weather",
+  "description": "Current weather from Open-Meteo: the compact hover card in the shared popout panel",
+  "version": 1,
+  "released": "2026-12-04"
+}

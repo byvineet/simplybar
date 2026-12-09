@@ -1,0 +1,24 @@
+# Logs and runtime files
+yasb.log
+yasb.log.*
+*.log
+
+# Personal / runtime state
+widgets/controlcenter/custom.json
+widgets/controlcenter/pomodoro.ini
+user-settings.json
+
+# Downloaded fonts, matugen binary & archives (not bundled in repo)
+fonts/*.ttf
+matugen/*.exe
+*.zip
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.tmp
+*.bak
