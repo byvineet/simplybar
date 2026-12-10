@@ -2,7 +2,6 @@
 
 A clean, modular desktop bar and quick-settings suite for **YASB** on Windows 10/11 — featuring a first-launch setup wizard, an integrated Settings UI, wallpaper-based theming, and interactive widgets.
 
-<!-- Add your main bar screenshot here -->
 ![SimplyBar Desktop Overview](docs/screenshots/bar-overview.png)
 
 ---
@@ -25,7 +24,6 @@ A clean, modular desktop bar and quick-settings suite for **YASB** on Windows 10
 ## Showcase
 
 ### Top Bar & Hover Popouts
-<!-- Replace with screenshot of the top bar and a hover popout -->
 ![Top Bar and Popouts](docs/screenshots/top-bar-popout.png)
 
 ### Control Center
@@ -35,22 +33,18 @@ Live Wi-Fi & Bluetooth management (with connected device battery reporting), vol
 
 ### Media Player & Synced Lyrics
 Now-playing island with circular artwork, playback controls, audio visualizer, synced lyrics, and toggleable dynamic artwork accent.
-<!-- Replace with screenshot of the Media widget and lyrics -->
 ![Media Player](docs/screenshots/media-player.png)
 
 ### Weather & Inline City Search
 Current weather pill, hover summary, hourly temperature curve, 5-day forecast, and built-in city search (no API key required).
-<!-- Replace with screenshot of the Weather drawer -->
 ![Weather Drawer](docs/screenshots/weather-drawer.png)
 
 ### Wallpapers Gallery (`Alt+E`)
 Interactive wallpaper selector with carousel and grid modes plus automatic palette caching.
-<!-- Replace with screenshot of the Wallpapers gallery -->
 ![Wallpapers Gallery](docs/screenshots/wallpapers-gallery.png)
 
 ### Onboarding & Settings
 First-launch setup wizard and 7-page Settings interface.
-<!-- Replace with screenshots of Onboarding and Settings -->
 ![Settings UI](docs/screenshots/settings-ui.png)
 
 ---
@@ -66,18 +60,31 @@ First-launch setup wizard and 7-page Settings interface.
 
 ## Installation
 
-1. **Install YASB Reborn** (v3.0.0 or newer).
-2. **Back up** your existing configuration at `%USERPROFILE%\.config\yasb` if present.
-3. **Clone or copy** this repository into `%USERPROFILE%\.config\yasb`:
-   ```powershell
-   git clone https://github.com/<your-username>/SimplyBar.git "$env:USERPROFILE\.config\yasb"
-   ```
-4. **Start or restart YASB**:
+**Recommended: Install through YASB Addons**
+
+1. Open **YASB Addons → Config**.
+2. Find **SimplyBar** in the official addons list.
+3. Install it and follow the setup instructions.
+
+**Manual Installation**
+
+You can also install SimplyBar directly from this repository:
+
+1. Install [YASB Reborn](https://github.com/amnweb/yasb) (v3.0.0 or newer).
+2. Back up your existing configuration at `%USERPROFILE%\.config\yasb` if present.
+3. Clone or download this repository into `%USERPROFILE%\.config\yasb`.
+4. Start or restart YASB:
+
    ```powershell
    yasbc stop
    yasbc start
    ```
-5. On first launch, the **Welcome Wizard** will open automatically. On the **Appearance & Dependencies** page, install `Google Sans` and `Material Symbols Rounded` using the font installer. The page shows each font's individual status, live download progress, and installation log. Matugen is optional; download it manually from [Matugen Releases](https://github.com/InioX/matugen/releases) if you want Wallpaper Accent. You can also run `fonts\manage-fonts.bat` anytime.
+
+5. On first launch, the **Welcome Wizard** opens automatically. Use the **Appearance & Dependencies** page to install `Google Sans` and `Material Symbols Rounded`.
+
+Matugen is optional and only required for Wallpaper Accent mode. Download it manually from [Matugen Releases](https://github.com/InioX/matugen/releases).
+
+You can also install fonts anytime using `fonts\manage-fonts.bat`.
 
 ---
 
