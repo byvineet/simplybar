@@ -2,11 +2,7 @@
 
 SimplyBar is a customizable floating desktop bar for Windows, built for **YASB Reborn**. It brings useful widgets and everyday desktop controls into one compact interface. The bar stays along the edge of the screen, while its popouts and Control Center provide more detail when needed.
 
-<<<<<<< HEAD
-![SimplyBar Desktop Overview](docs/screenshots/bar-overview.png)
-=======
 **Version 2.0.0**
->>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
 ![SimplyBar desktop overview](docs/screenshots/bar-overview.png)
 
@@ -18,10 +14,6 @@ Keep the widgets you use and hide the ones you do not. Place supported widgets i
 
 ### Quick settings in one place
 
-<<<<<<< HEAD
-### Top Bar & Hover Popouts
-![Top Bar and Popouts](docs/screenshots/top-bar-popout.png)
-=======
 The Control Center brings together Wi-Fi, Bluetooth, volume, brightness, device controls, and useful Windows toggles. It also includes notifications and Focus & Time tools for Pomodoro sessions, countdowns, and a stopwatch.
 
 ### Calendar and world clocks
@@ -46,30 +38,10 @@ The battery widget shows charge status and can display configurable low and crit
 
 ### Bar and popouts
 ![Bar and popouts](docs/screenshots/top-bar-popout.png)
->>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
 ### Control Center
 ![Control Center](docs/screenshots/control-center.png)
 
-<<<<<<< HEAD
-### Media Player & Synced Lyrics
-Now-playing island with circular artwork, playback controls, audio visualizer, synced lyrics, and toggleable dynamic artwork accent.
-![Media Player](docs/screenshots/media-player.png)
-
-### Weather & Inline City Search
-Current weather pill, hover summary, hourly temperature curve, 5-day forecast, and built-in city search (no API key required).
-![Weather Drawer](docs/screenshots/weather-drawer.png)
-
-### Wallpapers Gallery (`Alt+E`)
-Interactive wallpaper selector with carousel and grid modes plus automatic palette caching.
-![Wallpapers Gallery](docs/screenshots/wallpapers-gallery.png)
-
-### Onboarding & Settings
-First-launch setup wizard and 7-page Settings interface.
-![Settings UI](docs/screenshots/settings-ui.png)
-
----
-=======
 ### Media player
 ![Media player](docs/screenshots/media-player.png)
 
@@ -82,7 +54,6 @@ First-launch setup wizard and 7-page Settings interface.
 ### Setup and settings
 ![Setup wizard](docs/screenshots/onboarding.png)
 ![Settings](docs/screenshots/settings-ui.png)
->>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
 ## Requirements
 
@@ -95,35 +66,7 @@ SimplyBar's included features do not require you to enter API keys. Some online 
 
 ## Installation
 
-<<<<<<< HEAD
-**Recommended: Install through YASB Addons**
-
-1. Open **YASB Addons → Config**.
-2. Find **SimplyBar** in the official addons list.
-3. Install it and follow the setup instructions.
-
-**Manual Installation**
-
-You can also install SimplyBar directly from this repository:
-
-1. Install [YASB Reborn](https://github.com/amnweb/yasb) (v3.0.0 or newer).
-2. Back up your existing configuration at `%USERPROFILE%\.config\yasb` if present.
-3. Clone or download this repository into `%USERPROFILE%\.config\yasb`.
-4. Start or restart YASB:
-
-   ```powershell
-   yasbc stop
-   yasbc start
-   ```
-
-5. On first launch, the **Welcome Wizard** opens automatically. Use the **Appearance & Dependencies** page to install `Google Sans` and `Material Symbols Rounded`.
-
-Matugen is optional and only required for Wallpaper Accent mode. Download it manually from [Matugen Releases](https://github.com/InioX/matugen/releases).
-
-You can also install fonts anytime using `fonts\manage-fonts.bat`.
-=======
 ### Through YASB Addons
->>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
 1. Open **YASB Addons → Config**.
 2. Find **SimplyBar** and install it.

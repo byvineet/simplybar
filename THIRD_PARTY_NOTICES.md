@@ -1,81 +1,62 @@
 # Third-Party Notices
 
-SimplyBar is original work by Vineet, licensed under the MIT License (see
-[LICENSE](LICENSE)). Parts of it are adapted from other MIT-licensed projects,
-and it uses optional fonts and tools with their own licenses. This file keeps
-the attribution those projects require. Each third-party component keeps
-its own license; nothing here is relicensed by SimplyBar.
+SimplyBar is original work by Vineet and is licensed under the MIT License. See [LICENSE](LICENSE).
+
+Some files contain code adapted from other MIT-licensed projects. SimplyBar also supports optional fonts and tools that are distributed under their own licenses. These components retain their respective licenses and attributions. Nothing in this document changes those terms.
 
 ## Adapted code
 
-### YASBElestia (config for YASB)
+### YASBElestia
 
-- Source: <https://github.com/amnweb/yasb-addons> (published as the config
-  addon `ashbornxs.yasbelestia`)
-- Author: AshbornXS
-- License: MIT License, Copyright (c) 2026 AshbornXS — permits use, copying,
-  modification and redistribution with this notice preserved.
+- Source: [YASB Addons](https://github.com/amnweb/yasb-addons), published as the `ashbornxs.yasbelestia` config addon.
+- Original author: AshbornXS.
+- License: MIT License. Copyright © 2026 AshbornXS.
 
-Parts of SimplyBar's layouts and widgets were adapted from YASBElestia and
-then modified. The most closely derived files:
+The following SimplyBar files contain adapted code from YASBElestia:
 
-| SimplyBar file | Derived from |
-| --- | --- |
-| `layouts/Popout.qml` | YASBElestia `layouts/Popout.qml` |
-| `layouts/YasbIslandDrawer.qml` | YASBElestia `layouts/FrameDrawer.qml` |
-| `layouts/bar.qml` | YASBElestia `layouts/frame.qml` |
-| `widgets/controlcenter/PomodoroTimer.qml` | YASBElestia `widgets/FrameUtilities/PomodoroTimer.qml` |
+| SimplyBar file                            | Original file                              |
+| ----------------------------------------- | ------------------------------------------ |
+| `layouts/Popout.qml`                      | `layouts/Popout.qml`                       |
+| `layouts/YasbIslandDrawer.qml`            | `layouts/FrameDrawer.qml`                  |
+| `widgets/controlcenter/PomodoroTimer.qml` | `widgets/FrameUtilities/PomodoroTimer.qml` |
 
-Design patterns (the edge drawer, hover popout, control-center structure and
-media island) also follow YASBElestia's approach, rewritten and restyled for
-SimplyBar.
+The applicable MIT license notice must be retained when redistributing these adapted portions.
 
-### amnweb.pomodoro (widget addon for YASB)
+### amnweb.pomodoro
 
-- Source: the `amnweb.pomodoro` addon published in
-  <https://github.com/amnweb/yasb-addons> (`widgets/amnweb/pomodoro/`)
-- Author: amnweb, who also maintains the yasb-addons repository
-- License: MIT License, Copyright (c) 2026 amnweb — the repository's
-  [LICENSE](https://github.com/amnweb/yasb-addons/blob/main/LICENSE) applies
-  to the addons published in it; its contributing guide states "addons in
-  yasb-addons are published under the MIT License". The addon package itself
-  carries no separate license file, so the repository license is the terms
-  under which the code is published.
+- Source: [YASB Addons](https://github.com/amnweb/yasb-addons), `widgets/amnweb/pomodoro/`.
+- Original author: amnweb.
+- License: MIT License, as stated by the YASB Addons repository and its contribution terms.
 
-`widgets/controlcenter/PomodoroTimer.qml` descends from this addon through
-YASBElestia (see above): YASBElestia's MIT-licensed
-`widgets/FrameUtilities/PomodoroTimer.qml` carries the timer with attribution
-("From the amnweb.pomodoro addon (MIT, github.com/amnweb/yasb-addons),
-unchanged"), and SimplyBar adapted it further — the persistent state moved
-into this addon's data folder, and end-of-part notifications are handled by
-SimplyBar's own Control Center instead of the addon's Notifier calls.
+`widgets/controlcenter/PomodoroTimer.qml` descends from the `amnweb.pomodoro` addon through the YASBElestia version. The timer has since been adapted for SimplyBar, including persistent state and SimplyBar's own notification handling.
 
-### YASB itself
+### YASB Reborn
 
-- Source: <https://github.com/amnweb/yasb> (license: see its repository)
-- Role: the application SimplyBar configures. SimplyBar does not include or
-  redistribute YASB's code or binaries; it only runs on top of it.
+- Source: [YASB Reborn](https://github.com/amnweb/yasb).
+- Role: the host application that runs SimplyBar.
+- SimplyBar does not include or redistribute YASB Reborn's application binaries or source code.
 
-## Fonts (downloaded at runtime, never bundled)
+## Fonts
 
-Both fonts are downloaded from their official sources by the optional font
-installer — no font binaries are distributed inside this repository.
+The optional font installer downloads fonts at runtime. Font files are not bundled with SimplyBar.
 
 ### Google Sans
 
-- Source: <https://github.com/google/fonts/tree/main/ofl/googlesans>
-- License: SIL Open Font License 1.1, Copyright 2025 The Google Sans Project
-  Authors (<https://openfontlicense.org>)
-- Use in SimplyBar: text font. Any similar UI font (for example Segoe UI
-  Variable) can be substituted in `themes/yasb.qml`.
+- Source: [Google Fonts — Google Sans](https://github.com/google/fonts/tree/main/ofl/googlesans).
+- License: SIL Open Font License 1.1.
+- Copyright: Google Sans Project Authors.
+- Use: interface text.
 
 ### Material Symbols Rounded
 
-- Source: <https://github.com/google/material-design-icons> (variable font)
-- License: Apache License 2.0, Copyright Google LLC
-- Use in SimplyBar: every icon. SimplyBar's icons are Material Symbols
-  ligature names, so this font is the one that matters for correct rendering.
+- Source: [Google Material Design Icons](https://github.com/google/material-design-icons).
+- License: Apache License 2.0.
+- Copyright: Google LLC.
+- Use: interface icons.
 
-## Data attribution
+## Public-holiday data
 
-Some public-holiday entries may include data provided by OpenWorkdays under the Creative Commons Attribution 4.0 International license. Attribution: OpenWorkdays and the upstream `python-holidays` dataset. See the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
+Some public-holiday entries may include data from OpenWorkdays and the upstream `python-holidays` dataset.
+
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+- License text: [https://creativecommons.org/licenses/by/4.0/](https://creativecommons.org/licenses/by/4.0/)

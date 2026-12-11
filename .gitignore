@@ -27,7 +27,6 @@ user-settings.json
 *.sqlite3
 *.db
 logs/
-/yasb.zip
 
 # Optional local executables and generated data
 matugen/matugen.exe
