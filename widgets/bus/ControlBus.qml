@@ -15,8 +15,8 @@ QtObject {
     id: bus
 
     readonly property string projectName: "SimplyBar"
-    readonly property string projectVersion: "1.0.0"
-    readonly property int currentConfigVersion: 1
+    readonly property string projectVersion: "2.0.0"
+    readonly property int currentConfigVersion: 10
 
     // ── Cross-bar runtime state ────────────────────────────────
     property bool ccOpen: false
@@ -62,6 +62,8 @@ QtObject {
     property bool mediaDynamicAccent: true
     property bool mediaShowVisualizer: true
     property bool mediaShowLyrics: true
+    // Positive values delay the lyric playhead relative to the track (milliseconds).
+    property int mediaLyricsOffsetMs: 350
 
     // Weather
     property bool weatherEnabled: true
@@ -70,6 +72,9 @@ QtObject {
     property real weatherLon: 0
     property string weatherUnits: "metric"   // "metric" | "imperial"
     property bool weatherShowLocation: false
+    // Last successful custom-city forecast, used while offline or during refresh.
+    property string weatherCacheKey: ""
+    property var weatherCacheData: ({})
 
     // Widgets visibility & options
     function detectSystem24Hour(): bool {
@@ -82,8 +87,26 @@ QtObject {
     property bool clockShowIcon: false
     property bool clock24Hour: detectSystem24Hour()
     property bool batteryEnabled: true
+    property bool batteryAlertsEnabled: true
+    property int batteryLowThreshold: 20
+    property int batteryCriticalThreshold: 10
+    property string batteryLowAlertTitle: "Low battery"
+    property string batteryLowAlertMessage: "Battery is at %1%. Consider connecting your charger."
+    property string batteryCriticalAlertTitle: "Battery critically low"
+    property string batteryCriticalAlertMessage: "Battery is at %1%. Connect your charger now."
     property bool systrayEnabled: true
     property bool controlCenterPillEnabled: true
+    property var clockTimeZones: []
+    property bool calendarShowWeekNumbers: false
+    property int calendarFirstDayOfWeek: -1 // -1 = locale, 0 = Sunday, 1 = Monday
+    property bool calendarShowPublicHolidays: true
+    property bool calendarShowUpcomingEvents: true
+    property string calendarCountryCode: "IN"
+    property var calendarEvents: []
+    // Cached public-holiday entries for offline viewing.
+    property var calendarHolidayCache: []
+    property string calendarHolidayCacheCountry: "IN"
+    property double calendarHolidayCacheUpdatedMs: 0
     property bool wallpapersEnabled: true
     property bool wallpapersShowInBar: false
     property string wallpaperFolder: ""      // "" = default %USERPROFILE%/Pictures/Wallpapers
@@ -94,6 +117,41 @@ QtObject {
     property bool hotCornersInvertWheel: false
     property int hotCornersVolumeStep: 2
     property int hotCornersBrightnessStep: 5
+    property string hotCornersLeftAction: "brightness"  // brightness | volume | off
+    property string hotCornersRightAction: "volume"     // brightness | volume | off
+    property int hotCornersWidth: 10
+    property int hotCornersHeight: 12
+
+    // Bar widget placement — which slot (left/center/right) each widget sits
+    // in. An empty map keeps the config.yaml arrangement; the bar layout
+    // moves a widget's live instance between slots when this changes.
+    // Keys are the widget names from config.yaml: weather, clock, media,
+    // systray, battery, statuspill, wallpapers.
+    property var barWidgetPositions: ({})
+
+    // ── Shared connectivity ───────────────────────────────────
+    // One source of truth for every widget, so offline states never depend
+    // on each widget noticing on its own. OnlineStatus owns the probe.
+    readonly property bool isOnline: OnlineStatus.primary.kind !== "none"
+        && OnlineStatus.primary.connectivity === "internet"
+    signal onlineStatusChanged()
+    onIsOnlineChanged: onlineStatusChanged()
+
+    // ── Shared motion tokens ───────────────────────────────────
+    // One motion language for every panel that grows out of the bar or a
+    // screen edge: an overshooting spatial curve for the reveal, a quick
+    // flat fade for the contents, and exits at 70% of the enter tempo on a
+    // settle curve. Widgets and drawers reference these so hover cards,
+    // the calendar drawer and the Control Center all move as one family.
+    readonly property int motionSpatialDuration: 400
+    readonly property list<real> motionSpatialCurve: [0.38, 1.21, 0.22, 1, 1, 1]
+    readonly property int motionFadeDuration: 220
+    readonly property list<real> motionFadeInCurve: [0.2, 0, 0, 1, 1, 1]
+    readonly property list<real> motionFadeOutCurve: [0.3, 0, 0.8, 0.15, 1, 1]
+    readonly property real motionExitScale: 0.7
+    // Feedback tempo shared across the bar: hover fades and press scales.
+    readonly property int motionHoverDuration: 150
+    readonly property int motionPressDuration: 110
 
     // Registered themes so appearance changes update all bars immediately
     property var registeredThemes: []
@@ -140,18 +198,38 @@ QtObject {
             mediaDynamicAccent: mediaDynamicAccent,
             mediaShowVisualizer: mediaShowVisualizer,
             mediaShowLyrics: mediaShowLyrics,
+            mediaLyricsOffsetMs: mediaLyricsOffsetMs,
             weatherEnabled: weatherEnabled,
             weatherCity: weatherCity,
             weatherLat: weatherLat,
             weatherLon: weatherLon,
             weatherUnits: weatherUnits,
             weatherShowLocation: weatherShowLocation,
+            weatherCacheKey: weatherCacheKey,
+            weatherCacheData: weatherCacheData,
             clockEnabled: clockEnabled,
             clockShowDate: clockShowDate,
             clockShowIcon: clockShowIcon,
             clock24Hour: clock24Hour,
             batteryEnabled: batteryEnabled,
+            batteryAlertsEnabled: batteryAlertsEnabled,
+            batteryLowThreshold: batteryLowThreshold,
+            batteryCriticalThreshold: batteryCriticalThreshold,
+            batteryLowAlertTitle: batteryLowAlertTitle,
+            batteryLowAlertMessage: batteryLowAlertMessage,
+            batteryCriticalAlertTitle: batteryCriticalAlertTitle,
+            batteryCriticalAlertMessage: batteryCriticalAlertMessage,
             systrayEnabled: systrayEnabled,
+            clockTimeZones: clockTimeZones,
+            calendarShowWeekNumbers: calendarShowWeekNumbers,
+            calendarFirstDayOfWeek: calendarFirstDayOfWeek,
+            calendarShowPublicHolidays: calendarShowPublicHolidays,
+            calendarShowUpcomingEvents: calendarShowUpcomingEvents,
+            calendarCountryCode: calendarCountryCode,
+            calendarEvents: calendarEvents,
+            calendarHolidayCache: calendarHolidayCache.slice(0, 1000),
+            calendarHolidayCacheCountry: calendarHolidayCacheCountry,
+            calendarHolidayCacheUpdatedMs: calendarHolidayCacheUpdatedMs,
             controlCenterPillEnabled: controlCenterPillEnabled,
             wallpapersEnabled: wallpapersEnabled,
             wallpapersShowInBar: wallpapersShowInBar,
@@ -160,7 +238,12 @@ QtObject {
             hotCornersShowOsd: hotCornersShowOsd,
             hotCornersInvertWheel: hotCornersInvertWheel,
             hotCornersVolumeStep: hotCornersVolumeStep,
-            hotCornersBrightnessStep: hotCornersBrightnessStep
+            hotCornersBrightnessStep: hotCornersBrightnessStep,
+            hotCornersLeftAction: hotCornersLeftAction,
+            hotCornersRightAction: hotCornersRightAction,
+            hotCornersWidth: hotCornersWidth,
+            hotCornersHeight: hotCornersHeight,
+            barWidgetPositions: barWidgetPositions
         }, null, 2)
     }
 
@@ -178,8 +261,33 @@ QtObject {
         if (!data || typeof data !== "object")
             return ({ configVersion: currentConfigVersion })
         const ver = typeof data.configVersion === "number" ? data.configVersion : 0
-        if (ver < 1)
-            data.configVersion = 1
+        if (ver < 2)
+            data.configVersion = 2
+        // v3 added bar widget positions.
+        if (ver < 3) {
+            data.configVersion = 3
+            if (typeof data.barWidgetPositions !== "object" || data.barWidgetPositions === null)
+                data.barWidgetPositions = {}
+        }
+        if (ver < 4)
+            data.configVersion = 4
+        // v5 retires the persisted Control Center composition preferences.
+        if (ver < 5)
+            data.configVersion = 5
+        // v6 normalized the previous customization build.
+        if (ver < 6)
+            data.configVersion = 6
+        // v7 keeps widget visibility and panel placement only.
+        if (ver < 7)
+            data.configVersion = 7
+        // v8 adds lyric timing.
+        if (ver < 8)
+            data.configVersion = 8
+        if (ver < 9)
+            data.configVersion = 9
+        // v10 persists a normalized India public-holiday snapshot for offline use.
+        if (ver < 10)
+            data.configVersion = 10
         return data
     }
 
@@ -198,7 +306,9 @@ QtObject {
                 saveSettingsNow()
                 return
             }
-            const parsed = migrateSettings(JSON.parse(String(raw)))
+            const sourceData = JSON.parse(String(raw))
+            const sourceVersion = typeof sourceData.configVersion === "number" ? sourceData.configVersion : 0
+            const parsed = migrateSettings(sourceData)
             if (typeof parsed.onboardingCompleted === "boolean")
                 onboardingCompleted = parsed.onboardingCompleted
             if (parsed.themeMode === "wallpaper" || parsed.themeMode === "dark" || parsed.themeMode === "light")
@@ -214,6 +324,7 @@ QtObject {
             if (typeof parsed.mediaDynamicAccent === "boolean") mediaDynamicAccent = parsed.mediaDynamicAccent
             if (typeof parsed.mediaShowVisualizer === "boolean") mediaShowVisualizer = parsed.mediaShowVisualizer
             if (typeof parsed.mediaShowLyrics === "boolean") mediaShowLyrics = parsed.mediaShowLyrics
+            if (typeof parsed.mediaLyricsOffsetMs === "number") mediaLyricsOffsetMs = Math.max(-1000, Math.min(1000, Math.round(parsed.mediaLyricsOffsetMs)))
 
             if (typeof parsed.weatherEnabled === "boolean") weatherEnabled = parsed.weatherEnabled
             if (typeof parsed.weatherCity === "string") weatherCity = parsed.weatherCity
@@ -222,13 +333,57 @@ QtObject {
             if (parsed.weatherUnits === "metric" || parsed.weatherUnits === "imperial")
                 weatherUnits = parsed.weatherUnits
             if (typeof parsed.weatherShowLocation === "boolean") weatherShowLocation = parsed.weatherShowLocation
+            if (typeof parsed.weatherCacheKey === "string") weatherCacheKey = parsed.weatherCacheKey
+            if (parsed.weatherCacheData && typeof parsed.weatherCacheData === "object") weatherCacheData = parsed.weatherCacheData
 
             if (typeof parsed.clockEnabled === "boolean") clockEnabled = parsed.clockEnabled
             if (typeof parsed.clockShowDate === "boolean") clockShowDate = parsed.clockShowDate
             if (typeof parsed.clockShowIcon === "boolean") clockShowIcon = parsed.clockShowIcon
             if (typeof parsed.clock24Hour === "boolean") clock24Hour = parsed.clock24Hour
             if (typeof parsed.batteryEnabled === "boolean") batteryEnabled = parsed.batteryEnabled
+            if (typeof parsed.batteryAlertsEnabled === "boolean") batteryAlertsEnabled = parsed.batteryAlertsEnabled
+            if (typeof parsed.batteryLowThreshold === "number") batteryLowThreshold = Math.max(2, Math.min(100, Math.round(parsed.batteryLowThreshold)))
+            if (typeof parsed.batteryCriticalThreshold === "number") batteryCriticalThreshold = Math.max(1, Math.min(99, Math.round(parsed.batteryCriticalThreshold)))
+            if (batteryCriticalThreshold >= batteryLowThreshold) batteryCriticalThreshold = Math.max(1, batteryLowThreshold - 1)
+            if (typeof parsed.batteryLowAlertTitle === "string") batteryLowAlertTitle = parsed.batteryLowAlertTitle.slice(0, 120)
+            if (typeof parsed.batteryLowAlertMessage === "string") batteryLowAlertMessage = parsed.batteryLowAlertMessage.slice(0, 240)
+            if (typeof parsed.batteryCriticalAlertTitle === "string") batteryCriticalAlertTitle = parsed.batteryCriticalAlertTitle.slice(0, 120)
+            if (typeof parsed.batteryCriticalAlertMessage === "string") batteryCriticalAlertMessage = parsed.batteryCriticalAlertMessage.slice(0, 240)
             if (typeof parsed.systrayEnabled === "boolean") systrayEnabled = parsed.systrayEnabled
+            if (Array.isArray(parsed.clockTimeZones)) clockTimeZones = parsed.clockTimeZones.slice(0, 8)
+            if (typeof parsed.calendarShowWeekNumbers === "boolean") calendarShowWeekNumbers = parsed.calendarShowWeekNumbers
+            if (typeof parsed.calendarFirstDayOfWeek === "number") calendarFirstDayOfWeek = Math.max(-1, Math.min(1, Math.round(parsed.calendarFirstDayOfWeek)))
+            if (typeof parsed.calendarShowPublicHolidays === "boolean") calendarShowPublicHolidays = parsed.calendarShowPublicHolidays
+            if (typeof parsed.calendarShowUpcomingEvents === "boolean") calendarShowUpcomingEvents = parsed.calendarShowUpcomingEvents
+            if (typeof parsed.calendarCountryCode === "string") calendarCountryCode = parsed.calendarCountryCode.toUpperCase().slice(0, 2)
+            if (Array.isArray(parsed.calendarEvents)) calendarEvents = parsed.calendarEvents.slice(0, 500)
+            const savedHolidayCache = Array.isArray(parsed.calendarHolidayCache)
+                ? parsed.calendarHolidayCache
+                : (Array.isArray(parsed.calendarIndiaHolidayCache) ? parsed.calendarIndiaHolidayCache : [])
+            calendarHolidayCache = savedHolidayCache
+                .filter(item => item && typeof item === "object"
+                    && /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || ""))
+                    && typeof item.title === "string" && item.title.trim().length > 0)
+                .slice(0, 1000)
+                .map(item => ({
+                    id: String(item.id || ("holiday-cache-" + item.date + "-" + item.title)).slice(0, 240),
+                    date: String(item.date),
+                    title: String(item.title).slice(0, 180),
+                    description: item.estimated === true ? qsTr("Estimated date; may change.") : qsTr("Public holiday"),
+                    estimated: item.estimated === true,
+                    category: "holiday",
+                    source: "holiday"
+                }))
+            if (typeof parsed.calendarHolidayCacheCountry === "string")
+                calendarHolidayCacheCountry = parsed.calendarHolidayCacheCountry.toUpperCase().slice(0, 2)
+            else if (Array.isArray(parsed.calendarIndiaHolidayCache))
+                calendarHolidayCacheCountry = "IN"
+            if (typeof parsed.calendarHolidayCacheUpdatedMs === "number")
+                calendarHolidayCacheUpdatedMs = Math.max(0, parsed.calendarHolidayCacheUpdatedMs)
+            else if (typeof parsed.calendarIndiaHolidayCacheUpdatedMs === "number")
+                calendarHolidayCacheUpdatedMs = Math.max(0, parsed.calendarIndiaHolidayCacheUpdatedMs)
+            else
+                calendarHolidayCacheUpdatedMs = 0
             if (typeof parsed.controlCenterPillEnabled === "boolean") controlCenterPillEnabled = parsed.controlCenterPillEnabled
             if (typeof parsed.wallpapersEnabled === "boolean") wallpapersEnabled = parsed.wallpapersEnabled
             if (typeof parsed.wallpapersShowInBar === "boolean") wallpapersShowInBar = parsed.wallpapersShowInBar
@@ -239,9 +394,25 @@ QtObject {
             if (typeof parsed.hotCornersInvertWheel === "boolean") hotCornersInvertWheel = parsed.hotCornersInvertWheel
             if (typeof parsed.hotCornersVolumeStep === "number") hotCornersVolumeStep = Math.max(1, Math.min(15, parsed.hotCornersVolumeStep))
             if (typeof parsed.hotCornersBrightnessStep === "number") hotCornersBrightnessStep = Math.max(1, Math.min(20, parsed.hotCornersBrightnessStep))
+            if (["brightness", "volume", "off"].includes(parsed.hotCornersLeftAction)) hotCornersLeftAction = parsed.hotCornersLeftAction
+            if (["brightness", "volume", "off"].includes(parsed.hotCornersRightAction)) hotCornersRightAction = parsed.hotCornersRightAction
+            if (typeof parsed.hotCornersWidth === "number") hotCornersWidth = Math.max(8, Math.min(32, Math.round(parsed.hotCornersWidth)))
+            if (typeof parsed.hotCornersHeight === "number") hotCornersHeight = Math.max(8, Math.min(32, Math.round(parsed.hotCornersHeight)))
+
+            if (parsed.barWidgetPositions && typeof parsed.barWidgetPositions === "object") {
+                const positions = {}
+                for (const widget in parsed.barWidgetPositions) {
+                    const slotName = String(parsed.barWidgetPositions[widget])
+                    if (["left", "center", "right"].includes(slotName))
+                        positions[widget] = slotName
+                }
+                barWidgetPositions = positions
+            }
 
             isFirstLaunch = !onboardingCompleted
             settingsLoaded = true
+            if (parsed.configVersion !== sourceVersion)
+                saveSettingsNow()
         } catch (e) {
             console.warn("ControlBus: failed to parse user-settings.json, using defaults:", e)
             isFirstLaunch = true
@@ -266,18 +437,38 @@ QtObject {
         mediaDynamicAccent = true
         mediaShowVisualizer = true
         mediaShowLyrics = true
+        mediaLyricsOffsetMs = 350
         weatherEnabled = true
         weatherCity = ""
         weatherLat = 0
         weatherLon = 0
         weatherUnits = "metric"
         weatherShowLocation = false
+        weatherCacheKey = ""
+        weatherCacheData = ({})
         clockEnabled = true
         clockShowDate = true
         clockShowIcon = false
         clock24Hour = detectSystem24Hour()
         batteryEnabled = true
+        batteryAlertsEnabled = true
+        batteryLowThreshold = 20
+        batteryCriticalThreshold = 10
+        batteryLowAlertTitle = "Low battery"
+        batteryLowAlertMessage = "Battery is at %1%. Consider connecting your charger."
+        batteryCriticalAlertTitle = "Battery critically low"
+        batteryCriticalAlertMessage = "Battery is at %1%. Connect your charger now."
         systrayEnabled = true
+        clockTimeZones = []
+        calendarShowWeekNumbers = false
+        calendarFirstDayOfWeek = -1
+        calendarShowPublicHolidays = true
+        calendarShowUpcomingEvents = true
+        calendarCountryCode = "IN"
+        calendarEvents = []
+        calendarHolidayCache = []
+        calendarHolidayCacheCountry = "IN"
+        calendarHolidayCacheUpdatedMs = 0
         controlCenterPillEnabled = true
         wallpapersEnabled = true
         wallpapersShowInBar = false
@@ -287,6 +478,11 @@ QtObject {
         hotCornersInvertWheel = false
         hotCornersVolumeStep = 2
         hotCornersBrightnessStep = 5
+        hotCornersLeftAction = "brightness"
+        hotCornersRightAction = "volume"
+        hotCornersWidth = 10
+        hotCornersHeight = 12
+        barWidgetPositions = ({})
         saveSettingsNow()
         applyAppearanceAll()
     }
@@ -298,11 +494,85 @@ QtObject {
             applyAppearanceAll()
     }
 
+    function setBatteryLowThreshold(value: int): void {
+        const parsed = Number(value)
+        if (!isFinite(parsed))
+            return
+        batteryLowThreshold = Math.max(2, Math.min(100, Math.round(parsed)))
+        if (batteryCriticalThreshold >= batteryLowThreshold)
+            batteryCriticalThreshold = Math.max(1, batteryLowThreshold - 1)
+        scheduleSave()
+    }
+
+    function setBatteryCriticalThreshold(value: int): void {
+        const parsed = Number(value)
+        if (!isFinite(parsed))
+            return
+        batteryCriticalThreshold = Math.max(1, Math.min(batteryLowThreshold - 1, Math.round(parsed)))
+        scheduleSave()
+    }
+
+    function addClockTimeZone(zone: string, label: string): void {
+        const value = String(zone || "").trim()
+        if (!value || clockTimeZones.length >= 8)
+            return
+        for (let i = 0; i < clockTimeZones.length; i++) {
+            const entry = clockTimeZones[i]
+            const existing = typeof entry === "string" ? entry : entry.zone
+            if (existing === value)
+                return
+        }
+        const cleanLabel = String(label || "").trim()
+        const next = clockTimeZones.slice()
+        next.push({ zone: value, label: cleanLabel || value.split("/").pop().replace(/_/g, " ") })
+        clockTimeZones = next
+        scheduleSave()
+    }
+
+    function removeClockTimeZone(index: int): void {
+        if (index < 0 || index >= clockTimeZones.length)
+            return
+        const next = clockTimeZones.slice()
+        next.splice(index, 1)
+        clockTimeZones = next
+        scheduleSave()
+    }
+
+    function addCalendarEvent(dateKey: string, title: string, description: string, category: string): void {
+        const eventTitle = String(title || "").trim()
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !eventTitle)
+            return
+        const next = calendarEvents.slice()
+        next.push({
+            id: String(Date.now()) + "-" + String(next.length),
+            date: dateKey,
+            title: eventTitle.slice(0, 120),
+            description: String(description || "").trim().slice(0, 1000),
+            category: String(category || "event").slice(0, 24)
+        })
+        calendarEvents = next.slice(-500)
+        scheduleSave()
+    }
+
+    function removeCalendarEvent(eventId: string): void {
+        const next = calendarEvents.filter(item => String(item.id) !== String(eventId))
+        if (next.length !== calendarEvents.length) {
+            calendarEvents = next
+            scheduleSave()
+        }
+    }
+
     function setWeatherLocation(city: string, lat: real, lon: real): void {
-        weatherCity = city
+        // Clear the old city's snapshot and update coordinates before changing
+        // the label; Weather handles the location signal and one refresh request.
+        weatherCacheKey = ""
+        weatherCacheData = ({})
         weatherLat = lat
         weatherLon = lon
+        weatherCity = String(city || "").trim()
         saveSettingsNow()
+        weatherLocationChanged()
+        // Also handles selecting the same city with updated coordinates.
         weatherRefreshRequested()
     }
 
@@ -348,7 +618,7 @@ QtObject {
         c.textOnAccent = isDark ? "#0F172A" : "#FFFFFF"
 
         c.background = isDark ? "#11151D" : "#F2F4F7"
-        c.backgroundSecondary = isDark ? Qt.alpha("#FFFFFF", 0.055) : Qt.alpha("#000000", 0.045)
+        c.backgroundSecondary = isDark ? Qt.alpha("#000000", 0.05) : Qt.alpha("#FFFFFF", 0.5)
         c.card = isDark ? Qt.alpha("#FFFFFF", 0.065) : Qt.alpha("#FFFFFF", 0.72)
         c.cardBorder = isDark ? Qt.alpha("#FFFFFF", 0.10) : Qt.alpha("#000000", 0.075)
         c.border = isDark ? Qt.alpha("#FFFFFF", 0.16) : Qt.alpha("#000000", 0.11)
@@ -485,6 +755,7 @@ QtObject {
     signal openOnboardingRequested()
     signal openSettingsRequested(string page)
     signal weatherRefreshRequested()
+    signal weatherLocationChanged()
 
     function toggleActiveTimer(): void { timerToggleRequested() }
     function toggle(screen: string): void { toggleRequested(screen) }

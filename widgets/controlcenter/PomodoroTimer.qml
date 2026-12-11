@@ -1,5 +1,4 @@
 pragma Singleton
-// The one Pomodoro timer every panel shows — ported from YASBElestia's
 // FrameUtilities (itself from the amnweb.pomodoro addon, MIT). YASB keeps
 // singletons until it restarts, so the timer survives the bar reloading.
 

@@ -1,24 +1,52 @@
-# Logs and runtime files
-yasb.log
-yasb.log.*
-*.log
+# Secrets and local credentials
+.env
+.env.*
+*.env
+!.env.example
+*.token
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*
+*secrets*
 
-# Personal / runtime state
-widgets/controlcenter/custom.json
-widgets/controlcenter/pomodoro.ini
+# Local app data, logs, and temporary files
+config.local.yaml
+config.private.yaml
+*.local.yaml
+*.local.json
+local.settings.json
 user-settings.json
+*.log
+*.tmp
+*.temp
+*.bak
+*.old
+*.sqlite
+*.sqlite3
+*.db
+logs/
+/yasb.zip
 
-# Downloaded fonts, matugen binary & archives (not bundled in repo)
-fonts/*.ttf
-matugen/*.exe
-*.zip
+# Optional local executables and generated data
+matugen/matugen.exe
+matugen/*.json
+matugen/*.txt
 
-# OS / Editor
+# Build output and caches
+build/
+dist/
+.cache/
+.venv/
+venv/
+node_modules/
+
+# Editors and operating-system files
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 desktop.ini
-.vscode/
-.idea/
-*.swp
-*.tmp
-*.bak
+__pycache__/
+*.py[cod]

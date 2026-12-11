@@ -58,7 +58,9 @@ Item {
     property var customDays: []
     property var activeRequest: null
 
-    readonly property bool isOnline: network.primary.kind !== "none" && network.primary.connectivity === "internet"
+    readonly property bool isOnline: ControlBus.isOnline
+    // The error notice turns into a button exactly while a retry can help
+    readonly property bool canRetryNow: isOfflineState || isServiceErrorState
     readonly property bool effectiveHasLocation: useCustomCity || forecast.hasLocation
     readonly property bool effectiveReady: useCustomCity ? customReady : forecast.ready
     readonly property bool isOfflineState: !isOnline || (useCustomCity && customState === "offline")
@@ -124,6 +126,52 @@ Item {
         return qsTr("Weather")
     }
 
+    function weatherCacheIdentity(): string {
+        return `${String(ControlBus.weatherCity || "").trim().toLowerCase()}|${Number(ControlBus.weatherLat).toFixed(4)}|${Number(ControlBus.weatherLon).toFixed(4)}|${units}`
+    }
+
+    function formatWeatherUpdatedAt(timestamp): string {
+        const date = new Date(Number(timestamp))
+        if (!Number.isFinite(date.getTime()))
+            return ""
+        const dateText = Qt.formatDate(date, "ddd d MMM")
+        const timeText = Qt.formatTime(date, ControlBus.clock24Hour ? "HH:mm" : "h:mm AP")
+        return `${dateText} · ${timeText}`
+    }
+
+    function restoreCachedWeather(): bool {
+        if (!useCustomCity || ControlBus.weatherCacheKey !== weatherCacheIdentity())
+            return false
+        const cached = ControlBus.weatherCacheData
+        if (!cached || typeof cached !== "object" || !cached.values
+            || typeof cached.values !== "object" || !Number.isFinite(Number(cached.updatedAt))
+            || Number(cached.updatedAt) <= 0)
+            return false
+        customCondition = String(cached.condition || "default")
+        customValues = cached.values
+        customHourly = Array.isArray(cached.hourly) ? cached.hourly.slice(0, 8) : []
+        customDays = Array.isArray(cached.days) ? cached.days.slice(0, 5) : []
+        customReady = true
+        customStale = true
+        customLastUpdated = formatWeatherUpdatedAt(cached.updatedAt)
+        customState = isOnline ? "cached" : "offline"
+        return true
+    }
+
+    function clearCustomWeather() {
+        abortActiveRequest()
+        customReady = false
+        customLoading = false
+        customStale = false
+        customLastUpdated = ""
+        customState = "idle"
+        customError = ""
+        customValues = ({})
+        customHourly = []
+        customDays = []
+        customCondition = "default"
+    }
+
     function retryWeather() {
         if (!ControlBus.weatherEnabled || !effectiveHasLocation)
             return
@@ -162,8 +210,13 @@ Item {
             return
         }
 
+        // Timer, reconnect and manual retry signals can arrive close together.
+        // Keep the in-flight request rather than aborting/restarting it twice.
+        if (customLoading && activeRequest)
+            return
         abortActiveRequest()
         customLoading = true
+        customStale = customReady
         customState = "loading"
         customError = ""
 
@@ -219,57 +272,65 @@ Item {
                     return
                 }
 
+                const numeric = value => Number.isFinite(Number(value)) ? Number(value) : 0
                 const spd = units === "imperial" ? "mph" : "km/h"
-                const isDay = (cur.is_day ?? 1) === 1
-                const code = cur.weather_code ?? 0
+                const isDay = numeric(cur.is_day) === 1
+                const code = numeric(cur.weather_code)
 
                 customCondition = wmoToCondition(code, isDay)
-                const fmtTime = (iso) => (iso && iso.length >= 16) ? root.formatHourLabel(iso.slice(11, 16), 1) : "—"
+                const fmtTime = iso => (iso && String(iso).length >= 16)
+                    ? root.formatHourLabel(String(iso).slice(11, 16), 1) : "—"
                 customValues = {
                     location: ControlBus.weatherCity,
-                    temp: `${Math.round(cur.temperature_2m)}°`,
-                    feelslike: `${Math.round(cur.apparent_temperature)}°`,
+                    temp: `${Math.round(numeric(cur.temperature_2m))}°`,
+                    feelslike: `${Math.round(numeric(cur.apparent_temperature))}°`,
                     condition_text: wmoToText(code),
-                    humidity: `${Math.round(cur.relative_humidity_2m)}%`,
-                    wind: `${Math.round(cur.wind_speed_10m)} ${spd}`,
-                    min_temp: `${Math.round(daily.temperature_2m_min[0])}°`,
-                    max_temp: `${Math.round(daily.temperature_2m_max[0])}°`,
-                    chance_of_rain: daily.precipitation_probability_max ? `${daily.precipitation_probability_max[0]}%` : "—",
-                    uv: daily.uv_index_max ? `${Math.round(daily.uv_index_max[0])}` : "—",
+                    humidity: `${Math.round(numeric(cur.relative_humidity_2m))}%`,
+                    wind: `${Math.round(numeric(cur.wind_speed_10m))} ${spd}`,
+                    min_temp: `${Math.round(numeric(daily.temperature_2m_min[0]))}°`,
+                    max_temp: `${Math.round(numeric(daily.temperature_2m_max[0]))}°`,
+                    chance_of_rain: daily.precipitation_probability_max && daily.precipitation_probability_max[0] !== null
+                        ? `${Math.round(numeric(daily.precipitation_probability_max[0]))}%` : "—",
+                    uv: daily.uv_index_max && daily.uv_index_max[0] !== null ? `${Math.round(numeric(daily.uv_index_max[0]))}` : "—",
                     sunrise: daily.sunrise ? fmtTime(daily.sunrise[0]) : "—",
                     sunset: daily.sunset ? fmtTime(daily.sunset[0]) : "—"
                 }
 
-                // Next 8 hours starting from current hour
-                const nowIso = (cur.time || "").slice(0, 13)
-                let startIdx = 0
-                if (hourly && hourly.time) {
-                    for (let i = 0; i < hourly.time.length; i++) {
-                        if (hourly.time[i].slice(0, 13) >= nowIso) {
-                            startIdx = i
-                            break
-                        }
-                    }
-                }
-                const hrs = []
-                if (hourly && hourly.time) {
-                    for (let i = startIdx; i < Math.min(startIdx + 8, hourly.time.length); i++) {
+                // The first point is the actual current reading. Future hourly
+                // points start strictly after the current hour, never an old
+                // midnight slot relabelled as "Now" when the feed is sparse.
+                const hrs = [{
+                    temp: customValues.temp,
+                    condition: customCondition,
+                    time: qsTr("Now")
+                }]
+                const nowHour = String(cur.time || "").slice(0, 13)
+                if (hourly && Array.isArray(hourly.time)) {
+                    for (let i = 0; i < hourly.time.length && hrs.length < 8; i++) {
+                        const hourTime = String(hourly.time[i] || "")
+                        if (hourTime.length < 13 || (nowHour && hourTime.slice(0, 13) <= nowHour))
+                            continue
+                        const temperature = hourly.temperature_2m && hourly.temperature_2m[i]
+                        if (temperature === undefined || temperature === null)
+                            continue
+                        const hourCode = numeric(hourly.weather_code ? hourly.weather_code[i] : 0)
+                        const hourDay = hourly.is_day ? numeric(hourly.is_day[i]) === 1 : true
                         hrs.push({
-                            temp: `${Math.round(hourly.temperature_2m[i])}°`,
-                            condition: wmoToCondition(hourly.weather_code[i] ?? 0, (hourly.is_day ? hourly.is_day[i] === 1 : true)),
-                            time: i === startIdx ? qsTr("Now") : hourly.time[i].slice(11, 16)
+                            temp: `${Math.round(numeric(temperature))}°`,
+                            condition: wmoToCondition(hourCode, hourDay),
+                            time: root.formatHourLabel(hourTime.slice(11, 16), 1)
                         })
                     }
                 }
                 customHourly = hrs
 
                 const days = []
-                if (daily && daily.time) {
+                if (daily && Array.isArray(daily.time)) {
                     for (let i = 0; i < Math.min(5, daily.time.length); i++) {
                         days.push({
-                            condition: wmoToCondition(daily.weather_code[i] ?? 0, true),
-                            max_temp: daily.temperature_2m_max[i],
-                            min_temp: daily.temperature_2m_min[i]
+                            condition: wmoToCondition(numeric(daily.weather_code ? daily.weather_code[i] : 0), true),
+                            max_temp: numeric(daily.temperature_2m_max[i]),
+                            min_temp: numeric(daily.temperature_2m_min[i])
                         })
                     }
                 }
@@ -278,7 +339,17 @@ Item {
                 customStale = false
                 customState = "ok"
                 customError = ""
-                customLastUpdated = Qt.formatTime(new Date(), ControlBus.clock24Hour ? "HH:mm" : "h:mm AP")
+                const updatedAt = Date.now()
+                customLastUpdated = root.formatWeatherUpdatedAt(updatedAt)
+                ControlBus.weatherCacheKey = root.weatherCacheIdentity()
+                ControlBus.weatherCacheData = {
+                    condition: customCondition,
+                    values: customValues,
+                    hourly: customHourly.slice(0, 8),
+                    days: customDays.slice(0, 5),
+                    updatedAt: updatedAt
+                }
+                ControlBus.scheduleSave()
             } catch (e) {
                 customState = "service_error"
                 customError = qsTr("Failed to parse weather data.")
@@ -348,19 +419,25 @@ Item {
             if (root.useCustomCity)
                 root.fetchCustomWeather()
         }
-        function onWeatherCityChanged() {
-            root.customReady = false
-            root.customStale = false
-            root.customLastUpdated = ""
-            root.customValues = ({})
-            root.customHourly = []
-            root.customDays = []
-            if (root.useCustomCity)
-                root.fetchCustomWeather()
+        function onWeatherLocationChanged() {
+            root.clearCustomWeather()
         }
         function onWeatherUnitsChanged() {
-            if (root.useCustomCity)
+            if (root.useCustomCity) {
+                root.clearCustomWeather()
+                root.restoreCachedWeather()
                 root.fetchCustomWeather()
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (root.useCustomCity) {
+            root.restoreCachedWeather()
+            if (!root.effectiveReady && !root.isOnline) {
+                root.customState = "offline"
+                root.customError = qsTr("An internet connection is required to retrieve weather information.")
+            }
         }
     }
 
@@ -448,7 +525,6 @@ Item {
     readonly property var popoutPanel: bar.popout ?? null
     readonly property bool suppressPopout: weatherDrawer.shown
 
-    NetworkConnections { id: network }
 
     WeatherForecast {
         id: forecast
@@ -578,49 +654,78 @@ Item {
                 font.pixelSize: 12
             }
 
-            // Offline / service error / loading notice when no cached data is available
-            RowLayout {
+            // Offline / service error / loading notice when no cached data
+            // is available — a failure carries its own retry, so the panel
+            // is never a dead end
+            Rectangle {
                 Layout.fillWidth: true
+                implicitHeight: weatherErrorRow.implicitHeight + 16
                 visible: root.effectiveHasLocation && !root.effectiveReady
-                spacing: 10
+                radius: 10
+                color: weatherNoticeMouse.containsMouse && root.canRetryNow
+                    ? root.theme.colors.control
+                    : "transparent"
+                border.width: weatherNoticeMouse.containsMouse && root.canRetryNow ? 1 : 0
+                border.color: root.theme.colors.cardBorder
 
-                Text {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
-                    text: root.isOfflineState ? "cloud_off" : (root.isServiceErrorState ? "error_outline" : "cloud")
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    color: root.isOfflineState ? root.theme.colors.warning
-                        : (root.isServiceErrorState ? root.theme.colors.critical : root.secondaryColor)
-                    font.family: root.theme.popup.iconFont.family
-                    font.pixelSize: 22
-                }
+                Behavior on color { ColorAnimation { duration: 150 } }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
+                RowLayout {
+                    id: weatherErrorRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 10
 
                     Text {
-                        text: root.isOfflineState ? qsTr("No internet")
-                            : (root.isServiceErrorState ? qsTr("Weather unavailable") : qsTr("Loading weather…"))
-                        color: root.textColor
-                        font.family: root.theme.popup.font.family
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 28
+                        text: root.isOfflineState ? "cloud_off" : (root.isServiceErrorState ? "error_outline" : "cloud")
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: root.isOfflineState ? root.theme.colors.warning
+                            : (root.isServiceErrorState ? root.theme.colors.critical : root.secondaryColor)
+                        font.family: root.theme.popup.iconFont.family
+                        font.pixelSize: 22
                     }
 
-                    Text {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.maximumWidth: 220
-                        wrapMode: Text.WordWrap
-                        text: root.isOfflineState
-                            ? qsTr("Internet connection required. Click to retry.")
-                            : (root.isServiceErrorState
-                                ? (root.customError || qsTr("Weather service unavailable. Click to retry."))
-                                : qsTr("Retrieving latest forecast…"))
-                        color: root.secondaryColor
-                        font.family: root.theme.popup.font.family
-                        font.pixelSize: 10
+                        spacing: 2
+
+                        Text {
+                            text: root.isOfflineState ? qsTr("No internet")
+                                : (root.isServiceErrorState ? qsTr("Weather unavailable") : qsTr("Loading weather…"))
+                            color: root.textColor
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 220
+                            wrapMode: Text.WordWrap
+                            text: root.isOfflineState
+                                ? qsTr("Internet connection required. Click to retry.")
+                                : (root.isServiceErrorState
+                                    ? (root.customError || qsTr("Weather service unavailable. Click to retry."))
+                                    : qsTr("Retrieving latest forecast…"))
+                            color: root.secondaryColor
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 10
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: weatherNoticeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: root.canRetryNow ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        if (root.canRetryNow)
+                            root.retryWeather()
                     }
                 }
             }
@@ -634,7 +739,15 @@ Item {
                     ? (root.customLastUpdated !== ""
                         ? qsTr("Offline · Cached from %1").arg(root.customLastUpdated)
                         : qsTr("Offline · Cached data"))
-                    : qsTr("Weather service unavailable · Cached data")
+                    : root.customLoading
+                        ? (root.customLastUpdated !== ""
+                            ? qsTr("Refreshing · Showing cached data from %1").arg(root.customLastUpdated)
+                            : qsTr("Refreshing · Showing cached data"))
+                        : root.customState === "cached"
+                            ? (root.customLastUpdated !== ""
+                                ? qsTr("Cached forecast · Updated %1").arg(root.customLastUpdated)
+                                : qsTr("Cached forecast"))
+                            : qsTr("Weather service unavailable · Cached data")
                 color: root.theme.colors.warning
                 font.family: root.theme.popup.font.family
                 font.pixelSize: 10
@@ -1007,6 +1120,12 @@ Item {
                                         ? qsTr("Weather service unavailable — showing cached data")
                                         : qsTr("Weather service unavailable")
                                 }
+                                if (root.customState === "cached")
+                                    return root.customLastUpdated !== ""
+                                        ? qsTr("Saved forecast · Updated %1").arg(root.customLastUpdated)
+                                        : qsTr("Saved forecast")
+                                if (root.customLoading && root.customStale)
+                                    return qsTr("Refreshing · Showing saved forecast")
                                 return qsTr("Loading weather…")
                             }
                             color: root.textColor

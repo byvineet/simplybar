@@ -1,5 +1,5 @@
 # matugen-theme.ps1
-# Generates Material You color palettes from Windows wallpapers using Matugen 4.2.0
+# Generates Material You color palettes from Windows wallpapers using Matugen.
 # and stores:
 #   - %LOCALAPPDATA%\YASB\matugen-palette.json  (active palette for fast boot)
 #   - %LOCALAPPDATA%\YASB\matugen-cache.json    (per-wallpaper cache, max 200 entries)
@@ -37,8 +37,6 @@ function Find-MatugenExe {
             return $resolved
         }
     }
-    $cmd = Get-Command matugen.exe -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
     return $null
 }
 

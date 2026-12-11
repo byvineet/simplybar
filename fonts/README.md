@@ -1,16 +1,16 @@
-# SimplyBar font installer
+# Fonts
 
-The installer downloads the font files on demand from their official Google-hosted source repositories. The font binaries are not bundled with SimplyBar.
+SimplyBar can install two optional fonts for the intended appearance. They are installed for the current Windows user; administrator privileges are not required. The font files are downloaded when the installer runs and are not included in this repository.
 
-| Font | Upstream file | Local install filename | License |
-|---|---|---|---|
-| Google Sans | [Google Fonts / ofl/googlesans](https://github.com/google/fonts/tree/main/ofl/googlesans) | `GoogleSans.ttf` | SIL Open Font License 1.1 ([license](https://github.com/google/fonts/blob/main/ofl/googlesans/OFL.txt)) |
-| Material Symbols Rounded | [Google Material Design Icons / variablefont](https://github.com/google/material-design-icons/tree/master/variablefont) | `MaterialSymbolsRounded.ttf` | Apache License 2.0 ([license](https://github.com/google/material-design-icons/blob/master/LICENSE)) |
+| Font | Used for | License |
+|---|---|---|
+| Google Sans | Interface text | SIL Open Font License 1.1 |
+| Material Symbols Rounded | Interface icons | Apache License 2.0 |
 
 ## Install
 
-Open the **Appearance & Dependencies** page in the Welcome Wizard and select **Install fonts**, or run `manage-fonts.bat` and choose Install. Fonts are installed for the current Windows user; administrator privileges are not required. The wizard streams per-font status, download progress, and logs while the installer runs.
+Open the **Appearance & Dependencies** page in the Welcome Wizard and select **Install fonts**, or run `manage-fonts.bat` and choose Install. The wizard shows progress and the result for each font.
 
 ## Uninstall
 
-Run `manage-fonts.bat` and choose Uninstall. The installer tracks only registrations it created. It removes a font file only when SimplyBar downloaded that file; pre-existing font files are left in place.
+Run `manage-fonts.bat` and choose Uninstall. The installer removes only font files and registrations it created; existing fonts are left in place.

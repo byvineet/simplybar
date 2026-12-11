@@ -2,7 +2,7 @@
   "id": "battery",
   "type": "widget",
   "title": "Battery",
-  "description": "Battery level: compact hover card, full battery panel on click",
+  "description": "Battery status with customizable low and critical battery alerts.",
   "version": 1,
   "released": "2026-12-04"
 }

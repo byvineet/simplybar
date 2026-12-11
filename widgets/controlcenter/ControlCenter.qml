@@ -20,7 +20,6 @@ import "../bus"
 // Network and Bluetooth device management remain in-panel custom pages.
 // The panel uses the shared theme accent and stays above other windows.
 // ─────────────────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────
 Item {
     id: center
 
@@ -132,13 +131,6 @@ Item {
         property int longBreakMinutes: 15
         property int sessionsBeforeLongBreak: 4
 
-        // Daily controls + Focus & Time (Pomodoro, Timer, Stopwatch).
-        property var layoutOrder: ["connectivity", "sliders", "toggles", "utilities", "notifications"]
-        property var quickToggles: ["nightLight", "theme", "microphone", "dnd", "snip"]
-        // Five compact controls fit in one clear icon row.
-        property int toggleColumns: 5
-        // Which sliders appear: brightness, volume
-        property var sliders: ["volume", "brightness"]
         // The breath the scrolling stack keeps above the panel's bottom
         // edge, so nothing ever feels cut off by it
         property int scrollBottomMargin: 8
@@ -253,39 +245,40 @@ Item {
         property color mainMutedColor: theme.colors.textSecondary
 
         // Typography hierarchy — one family everywhere, the theme's
+        // popup tokens, so panels and popouts everywhere resolve the same
         property font popupFont
-        popupFont.family: theme.bar.font.family
-        popupFont.weight: theme.bar.font.weight
+        popupFont.family: theme.popup.font.family
+        popupFont.weight: theme.popup.font.weight
         popupFont.letterSpacing: theme.bar.font.letterSpacing
         popupFont.pixelSize: 13
         property font popupSmallFont
-        popupSmallFont.family: theme.bar.font.family
-        popupSmallFont.weight: theme.bar.font.weight
+        popupSmallFont.family: theme.popup.font.family
+        popupSmallFont.weight: theme.popup.font.weight
         popupSmallFont.letterSpacing: theme.bar.font.letterSpacing
         popupSmallFont.pixelSize: 12
         property font popupMetaFont
-        popupMetaFont.family: theme.bar.font.family
-        popupMetaFont.weight: theme.bar.font.weight
+        popupMetaFont.family: theme.popup.font.family
+        popupMetaFont.weight: theme.popup.font.weight
         popupMetaFont.letterSpacing: theme.bar.font.letterSpacing
         popupMetaFont.pixelSize: 10
         property font popupTitleFont
-        popupTitleFont.family: theme.bar.font.family
+        popupTitleFont.family: theme.popup.font.family
         popupTitleFont.letterSpacing: theme.bar.font.letterSpacing
         popupTitleFont.pixelSize: 15
         popupTitleFont.weight: Font.DemiBold
         property font popupCardTitleFont
-        popupCardTitleFont.family: theme.bar.font.family
+        popupCardTitleFont.family: theme.popup.font.family
         popupCardTitleFont.letterSpacing: theme.bar.font.letterSpacing
         popupCardTitleFont.pixelSize: 13
         popupCardTitleFont.weight: Font.DemiBold
         property font popupBigFont
-        popupBigFont.family: theme.bar.font.family
+        popupBigFont.family: theme.popup.font.family
         popupBigFont.letterSpacing: theme.bar.font.letterSpacing
         popupBigFont.pixelSize: 26
         popupBigFont.weight: Font.DemiBold
 
         property font popupIconFont
-        popupIconFont.family: theme.bar.iconFont.family
+        popupIconFont.family: theme.popup.iconFont.family
         popupIconFont.weight: theme.popup.iconFont.weight
         popupIconFont.variableAxes: theme.popup.iconFont.variableAxes
 
@@ -526,7 +519,6 @@ Item {
         }
     }
 
-    // A stadium chip — YASBElestia's small pill for presets and actions
     // Compact segmented control used for timer/stopwatch and presets.
     component Chip: Rectangle {
         id: chip
@@ -569,6 +561,64 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: chip.clicked()
+        }
+    }
+
+    // Small action buttons used by the Power confirmation panel. Keep this
+    // component local to ControlCenter.qml so it is available in this QML scope.
+    component PowerActionButton: Rectangle {
+        id: powerActionButton
+
+        property string text: ""
+        property bool primary: false
+        signal clicked()
+
+        implicitWidth: Math.max(76, powerActionLabel.implicitWidth + 24)
+        implicitHeight: 32
+        radius: 9
+        color: primary
+            ? (powerActionMouse.pressed
+                ? Qt.darker(center.settings.accentColor, 1.10)
+                : powerActionMouse.containsMouse
+                    ? Qt.alpha(center.settings.accentColor, 0.92)
+                    : center.settings.accentColor)
+            : (powerActionMouse.pressed
+                ? center.settings.popupPressedColor
+                : powerActionMouse.containsMouse
+                    ? center.settings.popupHoverColor
+                    : center.settings.mainRaisedColor)
+        border.width: primary ? 0 : 1
+        border.color: center.settings.mainBorderColor
+
+        Accessible.role: Accessible.Button
+        Accessible.name: powerActionButton.text
+        Accessible.onPressAction: powerActionButton.clicked()
+
+        Behavior on color { ColorAnimation { duration: 140 } }
+        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+        Text {
+            id: powerActionLabel
+            anchors.centerIn: parent
+            text: powerActionButton.text
+            textFormat: Text.PlainText
+            color: powerActionButton.primary
+                ? center.settings.onAccentColor
+                : center.settings.popupTextColor
+            font.family: center.settings.popupFont.family
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+        }
+
+        MouseArea {
+            id: powerActionMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onPressed: powerActionButton.scale = 0.97
+            onReleased: powerActionButton.scale = 1
+            onCanceled: powerActionButton.scale = 1
+            onClicked: powerActionButton.clicked()
         }
     }
 
@@ -760,6 +810,19 @@ Item {
         Layout.fillWidth: true
         spacing: 10
         opacity: level.active ? 1 : 0.5
+        Accessible.role: Accessible.Slider
+        Accessible.name: level.label !== "" ? level.label : level.tip
+        Accessible.description: level.description !== ""
+            ? `${level.description}, ${Math.round(Math.max(0, Math.min(100, level.value)))} percent`
+            : `${Math.round(Math.max(0, Math.min(100, level.value)))} percent`
+        Accessible.onIncreaseAction: {
+            if (level.active)
+                level.moved(Math.min(100, level.value + 1))
+        }
+        Accessible.onDecreaseAction: {
+            if (level.active)
+                level.moved(Math.max(0, level.value - 1))
+        }
 
         Rectangle {
             Layout.preferredWidth: 38
@@ -933,168 +996,6 @@ Item {
         }
     }
 
-    // Accent-filled horizontal slider used for volume and brightness.
-    // Its tint follows Wallpapers' sampled dominant colour in real time.
-    component SliderPill: Rectangle {
-        id: pill
-
-        property string glyph: ""
-        property string label: ""
-        property int value: 0
-        property bool active: true
-        property bool dimmed: false
-        property bool glyphButton: false
-        property bool selectable: false
-        property string selectorTip: ""
-
-        signal moved(int value)
-        signal glyphClicked
-        signal selectorClicked(Item button)
-
-        Layout.fillWidth: true
-        Layout.minimumHeight: 68
-        Layout.preferredHeight: 68
-        implicitHeight: 68
-        radius: 18
-        color: center.settings.accentColor
-        border.width: 1
-        border.color: Qt.alpha(center.settings.accentColor, 0.72)
-        opacity: pill.active ? 1 : 0.48
-
-        Behavior on color { ColorAnimation { duration: 320 } }
-        Behavior on border.color { ColorAnimation { duration: 320 } }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 8
-
-            Item {
-                Layout.preferredWidth: 24
-                Layout.preferredHeight: 28
-
-                Glyph {
-                    anchors.centerIn: parent
-                    text: pill.glyph
-                    color: center.settings.onAccentColor
-                    font.pixelSize: 18
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: pill.glyphButton && pill.active
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: pill.glyphClicked()
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 3
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: pill.label
-                        color: center.settings.onAccentColor
-                        font.family: center.settings.popupFont.family
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        text: `${Math.max(0, Math.min(100, pill.value))}%`
-                        color: center.settings.onAccentColor
-                        opacity: 0.88
-                        font.family: center.settings.popupFont.family
-                        font.pixelSize: 10
-                        font.weight: Font.Bold
-                    }
-                }
-
-                Item {
-                    id: pillTrack
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 12
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        height: 5
-                        radius: 3
-                        color: Qt.alpha(center.settings.onAccentColor, 0.24)
-                    }
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width * Math.max(0, Math.min(100, pill.value)) / 100
-                        height: 5
-                        radius: 3
-                        color: center.settings.onAccentColor
-                        opacity: pill.dimmed ? 0.45 : 0.95
-
-                        Behavior on width {
-                            enabled: !pillTrackArea.dragging
-                            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: Math.max(0, Math.min(parent.width - 10, parent.width * Math.max(0, Math.min(100, pill.value)) / 100 - 5))
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: center.settings.onAccentColor
-                        border.width: 1
-                        border.color: Qt.alpha(center.settings.onAccentColor, 0.3)
-                    }
-
-                    MouseArea {
-                        id: pillTrackArea
-                        property bool dragging: false
-                        anchors.fill: parent
-                        anchors.topMargin: -7
-                        anchors.bottomMargin: -7
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        enabled: pill.active
-                        onPressed: mouse => {
-                            dragging = true
-                            pill.moved(Math.max(0, Math.min(100, Math.round(mouse.x / width * 100))))
-                        }
-                        onPositionChanged: mouse => {
-                            if (dragging)
-                                pill.moved(Math.max(0, Math.min(100, Math.round(mouse.x / width * 100))))
-                        }
-                        onReleased: dragging = false
-                        onWheel: wheel => {
-                            wheel.accepted = true
-                            pill.moved(Math.max(0, Math.min(100, pill.value + (wheel.angleDelta.y > 0 ? 2 : -2))))
-                        }
-                    }
-                }
-            }
-
-            IconButton {
-                id: pillSelector
-                visible: pill.selectable && center.settings.sourceSelector
-                glyph: center.settings.icons.sourceSelector
-                iconSize: 12
-                boxSize: 23
-                cornerRadius: 11
-                iconColor: center.settings.onAccentColor
-                tip: pill.selectorTip
-                onClicked: pill.selectorClicked(pillSelector)
-            }
-        }
-    }
-
     component WidgetMenu: Menu {
         popupType: Popup.Item
         width: center.settings.menuWidth
@@ -1159,183 +1060,12 @@ Item {
 
     readonly property string edge: bar.edge
 
-    // The page the sidebar shows: the main stack, or one of the lists that
-    // opened inside the panel
+    // The page shown in the sidebar: main controls, device lists or Power.
     property string page: "main"
+    property string pendingPowerAction: ""
 
     property string brightnessScreen: ""
-    // Fed by the sliders section, which owns the per-display rows
-    property bool otherScreenShown: false
-
     property int utilitiesPage: 0
-
-    // ── RUNTIME CUSTOMIZATION ────────────────────────────────────
-    // Everything the panel's own Customize page edits lives in `custom`
-    // and is persisted in custom.json beside this file (FileStore) — the
-    // panel's own settings window, no Windows Settings, no config.yaml
-    // rewrite. "" / -1 / null mean "not customized": the Settings defaults
-    // (config.yaml) carry on underneath.
-    readonly property string customStorePath: {
-        try {
-            return FileStore.resolve("%LOCALAPPDATA%/YASB/controlcenter-custom.json")
-        } catch (e) {
-            console.warn("ControlCenter: could not resolve custom store:", e)
-            return ""
-        }
-    }
-
-    QtObject {
-        id: custom
-
-        property var layoutOrder: null
-        property var quickToggles: null
-        property int toggleColumns: -1
-        property var sliders: null
-    }
-
-    readonly property bool effRoundButtons: true
-    // Whitelist the minimal surface so stale custom.json values cannot
-    // restore the removed profile, timer, or decorative sections.
-    readonly property var effLayoutOrder: {
-        const allowed = ["connectivity", "toggles", "sliders", "utilities", "notifications"]
-        const source = custom.layoutOrder !== null ? custom.layoutOrder : settings.layoutOrder
-        const visible = source.filter(name => allowed.indexOf(name) !== -1)
-        return visible.length > 0 ? visible : allowed
-    }
-        readonly property var effQuickToggles: {
-        const allowed = ["nightLight", "theme", "microphone", "dnd", "snip"]
-        const source = custom.quickToggles !== null ? custom.quickToggles : settings.quickToggles
-        const visible = allowed.filter(name => source.indexOf(name) !== -1)
-        return visible.length > 0 ? visible : allowed
-    }
-    readonly property int effToggleColumns: 5
-    readonly property var effSliders: {
-        const allowed = ["volume", "brightness"]
-        const source = custom.sliders !== null ? custom.sliders : settings.sliders
-        const visible = allowed.filter(name => source.indexOf(name) !== -1)
-        return visible.length > 0 ? visible : allowed
-    }
-
-    // Saves a breath after the last change, so a burst of edits writes once
-    Timer {
-        id: customSaver
-
-        interval: 400
-        onTriggered: center.saveCustom()
-    }
-
-    function scheduleSave() {
-        customSaver.restart()
-    }
-
-    function saveCustom() {
-        if (center.customStorePath === "")
-            return
-        try {
-            FileStore.write(center.customStorePath, JSON.stringify({
-                layoutOrder: custom.layoutOrder,
-                quickToggles: custom.quickToggles,
-                toggleColumns: custom.toggleColumns,
-                sliders: custom.sliders
-            }))
-        } catch (e) {
-            console.warn("ControlCenter: could not save controlcenter-custom.json:", e)
-        }
-    }
-
-    function loadCustom() {
-        if (center.customStorePath === "")
-            return
-        try {
-            const text = FileStore.read(center.customStorePath)
-            if (!text)
-                return
-            const data = JSON.parse(String(text))
-            if (Array.isArray(data.layoutOrder) && data.layoutOrder.length > 0)
-                custom.layoutOrder = data.layoutOrder
-            if (Array.isArray(data.quickToggles) && data.quickToggles.length > 0)
-                custom.quickToggles = data.quickToggles
-            if (typeof data.toggleColumns === "number" && data.toggleColumns > 0)
-                custom.toggleColumns = data.toggleColumns
-            if (Array.isArray(data.sliders) && data.sliders.length > 0)
-                custom.sliders = data.sliders
-        } catch (e) {
-            console.warn("ControlCenter: could not read controlcenter-custom.json:", e)
-        }
-    }
-
-    function resetCustom() {
-        custom.layoutOrder = null
-        custom.quickToggles = null
-        custom.toggleColumns = -1
-        custom.sliders = null
-        saveCustom()
-    }
-
-    // Every known section in its current order, the omitted ones at the
-    // end with their switches off — the Customize page's section list
-    readonly property var customizeSections: {
-        const known = ["connectivity", "toggles", "sliders", "utilities", "notifications"]
-        const order = center.effLayoutOrder
-        const present = known.filter(name => order.indexOf(name) !== -1)
-            .sort((a, b) => order.indexOf(a) - order.indexOf(b))
-        const omitted = known.filter(name => order.indexOf(name) === -1)
-        return present.concat(omitted).map(name => ({
-            name: name,
-            on: order.indexOf(name) !== -1
-        }))
-    }
-
-    function sectionLabel(name: string): string {
-        switch (name) {
-        case "connectivity":
-            return qsTr("Wi-Fi & Bluetooth")
-        case "sliders":
-            return qsTr("Sound & brightness")
-        case "utilities":
-            return qsTr("Focus & time")
-        case "toggles":
-            return qsTr("Quick controls")
-        case "notifications":
-            return qsTr("Notifications")
-        default:
-            return name
-        }
-    }
-
-    function setSectionVisible(name: string, visible: bool) {
-        const order = center.effLayoutOrder.slice()
-        const at = order.indexOf(name)
-        if (visible && at === -1)
-            order.push(name)
-        else if (!visible && at !== -1)
-            order.splice(at, 1)
-        else
-            return
-        custom.layoutOrder = order
-        scheduleSave()
-    }
-
-    function moveSection(name: string, delta: int) {
-        const order = center.effLayoutOrder.slice()
-        const at = order.indexOf(name)
-        const to = at + delta
-        if (at === -1 || to < 0 || to >= order.length)
-            return
-        order.splice(to, 0, order.splice(at, 1)[0])
-        custom.layoutOrder = order
-        scheduleSave()
-    }
-
-    function toggleInList(list: var, name: string, on: bool): var {
-        const out = list.slice()
-        const at = out.indexOf(name)
-        if (on && at === -1)
-            out.push(name)
-        else if (!on && at !== -1)
-            out.splice(at, 1)
-        return out
-    }
 
     function swText(ms: real): string {
         const total = Math.floor(ms)
@@ -1381,10 +1111,6 @@ Item {
         const icons = settings.icons
         return muted ? icons.volumeMuted : level === 0 ? icons.volume0 : level < 34 ? icons.volume1
             : level < 67 ? icons.volume2 : icons.volume3
-    }
-
-    function batteryIcon(percent: int, charging: bool): string {
-        return String.fromCodePoint((charging ? 0xEBAB : 0xEBA0) + Math.round(Math.max(0, Math.min(100, percent)) / 10))
     }
 
     readonly property bool effectiveWifiOn: ControlBus.wifiPendingState !== -1
@@ -1469,65 +1195,10 @@ Item {
         }
     }
 
-    QtObject {
-        id: countdown
-        property int minutes: 5
-        property int totalSeconds: minutes * 60
-        property int secondsLeft: minutes * 60
-        property bool running: false
-        property bool paused: false
-        property bool done: false
-        property real endsAt: 0
-        readonly property real progress: totalSeconds > 0 ? Math.max(0, Math.min(1, 1 - secondsLeft / totalSeconds)) : 0
-
-        function setMinutes(m: int) {
-            const clamped = Math.max(1, Math.min(180, m))
-            running = false
-            paused = false
-            done = false
-            minutes = clamped
-            totalSeconds = clamped * 60
-            secondsLeft = totalSeconds
-            center.syncBusTimer()
-        }
-
-        function adjustMinutes(delta: int) {
-            setMinutes(Math.max(1, Math.min(180, Math.round(secondsLeft / 60) + delta)))
-        }
-
-        function start() {
-            if (done || secondsLeft <= 0) {
-                totalSeconds = minutes * 60
-                secondsLeft = totalSeconds
-            }
-            done = false
-            paused = false
-            endsAt = Date.now() + secondsLeft * 1000
-            running = true
-            center.syncBusTimer()
-        }
-
-        function pause() {
-            running = false
-            paused = true
-            secondsLeft = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
-            center.syncBusTimer()
-        }
-
-        function toggle() {
-            if (running) pause()
-            else start()
-        }
-
-        function reset() {
-            running = false
-            paused = false
-            done = false
-            totalSeconds = minutes * 60
-            secondsLeft = totalSeconds
-            center.syncBusTimer()
-        }
-    }
+    // Countdown and stopwatch live in the FocusTimers singleton: saved to
+    // disk, and the same on every screen
+    readonly property var countdown: FocusTimers.countdown
+    readonly property var stopwatch: FocusTimers.stopwatch
 
     Process {
         id: toastNotifier
@@ -1547,69 +1218,28 @@ Item {
         toastNotifier.run()
     }
 
-    Timer {
-        interval: 250
-        repeat: true
-        running: countdown.running
-        onTriggered: {
-            const left = Math.max(0, Math.ceil((countdown.endsAt - Date.now()) / 1000))
-            countdown.secondsLeft = left
-            if (left <= 0) {
-                countdown.running = false
-                countdown.paused = false
-                countdown.done = true
-                center.sendToast(qsTr("Timer finished"), qsTr("Your %1-minute timer is complete.").arg(countdown.minutes))
-            }
-            center.syncBusTimer()
+    Connections {
+        target: FocusTimers
+        // One toast, however many screens show the panel
+        function onCountdownFinished(minutes: int) {
+            if (FocusTimers.widgets[0] === center)
+                center.sendToast(qsTr("Timer finished"), qsTr("Your %1-minute timer is complete.").arg(minutes))
         }
     }
 
-    QtObject {
-        id: stopwatch
-        property bool running: false
-        property real elapsed: 0
-        property real shown: 0
-        property real startedAt: 0
-        property var laps: []
-
-        function toggle() {
-            if (running) {
-                elapsed += Date.now() - startedAt
-                shown = elapsed
-                running = false
-            } else {
-                startedAt = Date.now()
-                running = true
-            }
-            center.syncBusTimer()
-        }
-
-        function lap() {
-            if (!running) return
-            const cur = elapsed + (Date.now() - startedAt)
-            const prevTotal = laps.length > 0 ? laps[0].total : 0
-            const nextLaps = laps.slice()
-            nextLaps.unshift({ num: nextLaps.length + 1, split: cur - prevTotal, total: cur })
-            laps = nextLaps
-        }
-
-        function reset() {
-            running = false
-            elapsed = 0
-            shown = 0
-            laps = []
-            center.syncBusTimer()
-        }
+    // Keep the bar's timer badge in step
+    Connections {
+        target: center.countdown
+        function onSecondsLeftChanged() { center.syncBusTimer() }
+        function onRunningChanged() { center.syncBusTimer() }
+        function onPausedChanged() { center.syncBusTimer() }
+        function onDoneChanged() { center.syncBusTimer() }
     }
 
-    Timer {
-        interval: 100
-        repeat: true
-        running: stopwatch.running
-        onTriggered: {
-            stopwatch.shown = stopwatch.elapsed + (Date.now() - stopwatch.startedAt)
-            center.syncBusTimer()
-        }
+    Connections {
+        target: center.stopwatch
+        function onShownChanged() { center.syncBusTimer() }
+        function onRunningChanged() { center.syncBusTimer() }
     }
 
     Connections {
@@ -1650,10 +1280,12 @@ Item {
     function wifiSubtitle(): string {
         if (!wifi.available)
             return qsTr("Unavailable")
-        if (!effectiveWifiOn)
-            return qsTr("Wi-Fi is off")
         if (ControlBus.wifiPendingState === 1)
-            return qsTr("Wi-Fi is on")
+            return qsTr("Turning on…")
+        if (ControlBus.wifiPendingState === 0)
+            return qsTr("Turning off…")
+        if (!wifi.enabled)
+            return qsTr("Wi-Fi is off")
         const primary = network.primary
         if (primary.kind === "wifi")
             return primary.ssid !== "" ? primary.ssid : qsTr("Connected")
@@ -1661,17 +1293,20 @@ Item {
     }
 
     function bluetoothSubtitle(): string {
-        if (!effectiveBtOn)
-            return qsTr("Bluetooth is off")
         if (ControlBus.btPendingState === 1)
-            return bluetooth.connected.length > 0 ? bluetooth.connected[0] : qsTr("No devices connected")
-        return bluetooth.connected.length > 0 ? bluetooth.connected[0] : qsTr("No devices connected")
+            return qsTr("Turning on…")
+        if (ControlBus.btPendingState === 0)
+            return qsTr("Turning off…")
+        if (!bluetooth.radioOn)
+            return qsTr("Bluetooth is off")
+        const connected = bluetooth.connected || []
+        return connected.length > 0 ? connected[0] : qsTr("No devices connected")
     }
 
     function selectedBrightness(): int {
         if (center.brightnessScreen === "")
             return screenBrightness.brightness
-        const display = screenBrightness.displays.find(item => item.subtitle === center.brightnessScreen)
+        const display = (screenBrightness.displays || []).find(item => String(item.monitor) === center.brightnessScreen)
         return display ? display.brightness : screenBrightness.brightness
     }
 
@@ -1772,15 +1407,6 @@ Item {
         }
     }
 
-    function uptimeText(seconds: int): string {
-        const days = Math.floor(seconds / 86400)
-        const hours = Math.floor(seconds % 86400 / 3600)
-        const minutes = Math.floor(seconds % 3600 / 60)
-        if (days > 0)
-            return qsTr("Up %1d %2h").arg(days).arg(hours)
-        return hours > 0 ? qsTr("Up %1h %2m").arg(hours).arg(minutes) : qsTr("Up %1m").arg(minutes)
-    }
-
     function clockText(seconds: int): string {
         return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     }
@@ -1821,6 +1447,44 @@ Item {
             btFilter = ""
     }
 
+    function requestPowerAction(action: string): void {
+        // Lock and Sleep are reversible session actions. Signing out or
+        // powering down can interrupt work, so ask for one extra confirmation.
+        if (["signout", "restart", "shutdown"].indexOf(action) !== -1) {
+            pendingPowerAction = action
+            return
+        }
+        drawer.close()
+        session.run(action)
+    }
+
+    function powerActionTitle(action: string): string {
+        switch (action) {
+        case "signout": return qsTr("Sign out")
+        case "restart": return qsTr("Restart")
+        case "shutdown": return qsTr("Shut down")
+        default: return qsTr("Power action")
+        }
+    }
+
+    function powerActionMessage(action: string): string {
+        switch (action) {
+        case "signout": return qsTr("You'll be signed out of this Windows session. Save your work first.")
+        case "restart": return qsTr("Windows will close open apps and restart this PC. Save your work first.")
+        case "shutdown": return qsTr("Windows will close open apps and turn off this PC. Save your work first.")
+        default: return ""
+        }
+    }
+
+    function confirmPowerAction(): void {
+        const action = pendingPowerAction
+        pendingPowerAction = ""
+        if (!action)
+            return
+        drawer.close()
+        session.run(action)
+    }
+
     // The whole edge opens the panel; nothing is drawn there. The trigger zone
     // starts below the top bar's thickness so the corner wheel zones keep working.
     implicitWidth: bar.width
@@ -1830,8 +1494,8 @@ Item {
     property int hoverTopMargin: settings.sidebarTopClearance
 
     Component.onCompleted: {
-        loadCustom()
         PomodoroTimer.attach(center)
+        FocusTimers.attach(center)
         syncBusTimer()
         ControlBus.registerTheme(center.theme)
         if (ControlBus.matugenPalette)
@@ -1866,6 +1530,7 @@ Item {
     Component.onDestruction: {
         drawer.hide()
         PomodoroTimer.detach(center)
+        FocusTimers.detach(center)
     }
 
     // ── THE SERVICES ─────────────────────────────────────────────
@@ -1901,11 +1566,14 @@ Item {
     }
 
     readonly property string currentBrightnessName: {
-        if (center.brightnessScreen !== "")
-            return center.brightnessScreen
         const list = screenBrightness.displays || []
-        if (list.length > 0 && list[0] && list[0].subtitle)
-            return list[0].subtitle
+        if (center.brightnessScreen !== "") {
+            const selected = list.find(item => String(item.monitor) === center.brightnessScreen)
+            return selected ? (selected.name || selected.subtitle || qsTr("Display")) : qsTr("Display")
+        }
+        const primary = list.find(item => item && item.monitor === screenBrightness.monitor) || list[0]
+        if (primary)
+            return primary.name || primary.subtitle || qsTr("Display")
         return qsTr("Display")
     }
     BatteryMonitor { id: battery }
@@ -1971,13 +1639,13 @@ Item {
             if (drawer.shown) {
                 session.refresh()
                 nightLightReader.run()
-                if (!countdown.running && !countdown.done)
+                if (!countdown.running && !countdown.paused && !countdown.done)
                     countdown.reset()
             } else {
                 speakerMenu.close()
                 screenMenu.close()
-                powerMenu.close()
                 page = "main"
+                center.pendingPowerAction = ""
                 center.wifiPasswordSsid = ""
                 center.wifiFilter = ""
                 center.btFilter = ""
@@ -1985,7 +1653,6 @@ Item {
         }
     }
 
-    // The strip is the trigger, like YASBElestia's edge bar: resting the pointer
     // anywhere on it grows the panel out of the edge; a click pins it open
     Item {
         anchors.left: parent.left
@@ -2045,7 +1712,7 @@ Item {
         panelColor: center.settings.popupColor
         panelBorderColor: center.theme.colors.border
         stayVisibleOnFocusLoss: false
-        keepOpen: zoneHover.hovered || speakerMenu.visible || screenMenu.visible || powerMenu.visible
+        keepOpen: zoneHover.hovered || speakerMenu.visible || screenMenu.visible
 
         Item {
             id: surface
@@ -2057,8 +1724,8 @@ Item {
 
             // ── THE PAGES ─────────────────────────────────────────
             // The panel's content cross-fades and slides between the main
-            // stack and the Wi-Fi, Bluetooth and Customize pages, which
-            // open inside the panel instead of a popup of their own.
+            // stack and the Wi-Fi and Bluetooth pages, which open inside
+            // the panel instead of a popup of their own.
             Item {
                 id: pageHost
 
@@ -2086,7 +1753,7 @@ Item {
 
                     // ── THE SCROLLING STACK ─────────────────────
                     // The sections stack in the order the settings ask
-                    // for (settings.layoutOrder); when they outgrow the
+                    // for (the built-in order); when they outgrow the
                     // panel's height the whole stack scrolls, always
                     // keeping a breath of air above the bottom edge.
                     Flickable {
@@ -2142,13 +1809,16 @@ Item {
                                     boxSize: 28
                                     cornerRadius: 14
                                     tip: qsTr("Power")
-                                    onClicked: center.toggleMenu(powerMenu, headerPower)
+                                    onClicked: {
+                                        center.pendingPowerAction = ""
+                                        center.showPage("power")
+                                    }
                                 }
                             }
 
                             // The panel is intentionally limited to daily-use controls.
                             Repeater {
-                                model: center.effLayoutOrder
+                                model: ["connectivity", "sliders", "toggles", "utilities", "notifications"]
 
                                 delegate: ColumnLayout {
                                     id: sectionDelegate
@@ -2284,7 +1954,6 @@ Item {
                         }
                     }
 
-                    // ── QUICK TOGGLES — YASBElestia's morphing toggles ─
                     Component {
                         id: togglesSection
 
@@ -2292,12 +1961,12 @@ Item {
 
                             GridLayout {
                                 Layout.fillWidth: true
-                                columns: center.effToggleColumns
+                                columns: 5
                                 columnSpacing: 10
                                 rowSpacing: 12
 
                                 Repeater {
-                                    model: center.effQuickToggles
+                                    model: ["nightLight", "theme", "microphone", "dnd", "snip"]
 
                                     delegate: Column {
                                         id: toggleCell
@@ -2390,7 +2059,7 @@ Item {
                                         if (center.brightnessScreen === "") {
                                             screenBrightness.setBrightness(value)
                                         } else {
-                                            const display = screenBrightness.displays.find(item => item.subtitle === center.brightnessScreen)
+                                            const display = (screenBrightness.displays || []).find(item => String(item.monitor) === center.brightnessScreen)
                                             if (display)
                                                 screenBrightness.setDisplayBrightness(display.monitor, value)
                                         }
@@ -2692,7 +2361,6 @@ Item {
                                                 height: parent.height
                                                 radius: 2
                                                 color: center.settings.accentColor
-                                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                                             }
                                         }
 
@@ -3112,6 +2780,240 @@ Item {
                     }
                 }
 
+                // ── POWER PAGE ───────────────────────────────────
+                // A full in-panel power surface replaces the tiny menu popup.
+                Item {
+                    id: powerPage
+                    z: 2
+                    width: pageHost.width
+                    height: pageHost.height
+                    clip: true
+                    visible: opacity > 0.01
+                    opacity: center.page === "power" ? 1 : 0
+                    x: center.page === "power" ? 0 : 18
+
+                    Behavior on opacity {
+                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on x {
+                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            Layout.topMargin: 10
+                            Layout.bottomMargin: 8
+                            spacing: 8
+
+                            IconButton {
+                                glyph: center.settings.icons.back
+                                iconSize: 13
+                                boxSize: 28
+                                tip: qsTr("Back")
+                                onClicked: {
+                                    center.pendingPowerAction = ""
+                                    center.page = "main"
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 30
+                                radius: 10
+                                color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    text: center.settings.icons.power
+                                    color: center.settings.accentColor
+                                    font.pixelSize: 16
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text {
+                                    text: qsTr("Power")
+                                    color: center.settings.popupTextColor
+                                    font: center.settings.popupCardTitleFont
+                                }
+                                Text {
+                                    text: qsTr("Choose what happens next")
+                                    color: center.settings.popupSecondaryTextColor
+                                    font: center.settings.popupMetaFont
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            height: 1
+                            color: center.settings.popupDividerColor
+                        }
+
+                        Flickable {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.topMargin: 10
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            Layout.bottomMargin: 8
+                            clip: true
+                            contentWidth: width
+                            contentHeight: powerContent.implicitHeight + 8
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                            ColumnLayout {
+                                id: powerContent
+                                width: parent.width
+                                spacing: 10
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("SESSION")
+                                    color: center.settings.popupTertiaryTextColor
+                                    font: center.settings.popupMetaFont
+                                }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    rowSpacing: 8
+                                    columnSpacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { action: "lock", title: qsTr("Lock"), detail: qsTr("Secure your session"), glyph: center.settings.icons.lock },
+                                            { action: "sleep", title: qsTr("Sleep"), detail: qsTr("Pause and resume later"), glyph: "bedtime" },
+                                            { action: "signout", title: qsTr("Sign out"), detail: qsTr("Leave this session"), glyph: "logout" },
+                                            { action: "restart", title: qsTr("Restart"), detail: qsTr("Start Windows again"), glyph: center.settings.icons.restart },
+                                            { action: "shutdown", title: qsTr("Shut down"), detail: qsTr("Turn off this PC"), glyph: center.settings.icons.power }
+                                        ]
+
+                                        delegate: Rectangle {
+                                            id: powerTile
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 104
+                                            Layout.columnSpan: modelData.action === "shutdown" ? 2 : 1
+                                            radius: 14
+                                            color: powerTileMouse.containsMouse ? center.settings.controlHoverColor : center.settings.mainCardColor
+                                            border.width: 1
+                                            border.color: center.settings.mainBorderColor
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 11
+                                                spacing: 5
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Rectangle {
+                                                        Layout.preferredWidth: 30
+                                                        Layout.preferredHeight: 30
+                                                        radius: 10
+                                                        color: Qt.alpha(center.settings.accentColor, 0.13)
+                                                        Glyph {
+                                                            anchors.centerIn: parent
+                                                            text: powerTile.modelData.glyph
+                                                            color: center.settings.accentColor
+                                                            font.pixelSize: 16
+                                                        }
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                    Glyph {
+                                                        text: "arrow_forward"
+                                                        color: center.settings.popupTertiaryTextColor
+                                                        font.pixelSize: 14
+                                                    }
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: powerTile.modelData.title
+                                                    color: center.settings.popupTextColor
+                                                    font: center.settings.popupCardTitleFont
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: powerTile.modelData.detail
+                                                    color: center.settings.popupSecondaryTextColor
+                                                    font: center.settings.popupMetaFont
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            MouseArea {
+                                                id: powerTileMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: center.requestPowerAction(powerTile.modelData.action)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    visible: center.pendingPowerAction !== ""
+                                    implicitHeight: confirmPowerColumn.implicitHeight + 22
+                                    radius: 14
+                                    color: center.settings.mainRaisedColor
+                                    border.width: 1
+                                    border.color: Qt.alpha(center.settings.accentColor, 0.35)
+                                    ColumnLayout {
+                                        id: confirmPowerColumn
+                                        anchors.fill: parent
+                                        anchors.margins: 11
+                                        spacing: 7
+                                        Text {
+                                            text: qsTr("Confirm %1").arg(center.powerActionTitle(center.pendingPowerAction))
+                                            color: center.settings.popupTextColor
+                                            font: center.settings.popupCardTitleFont
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WordWrap
+                                            text: center.powerActionMessage(center.pendingPowerAction)
+                                            color: center.settings.popupSecondaryTextColor
+                                            font: center.settings.popupSmallFont
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Item { Layout.fillWidth: true }
+                                            PowerActionButton {
+                                                text: qsTr("Cancel")
+                                                onClicked: center.pendingPowerAction = ""
+                                            }
+                                            PowerActionButton {
+                                                text: qsTr("Continue")
+                                                primary: true
+                                                onClicked: center.confirmPowerAction()
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: center.pendingPowerAction === ""
+                                    text: qsTr("Lock and Sleep happen immediately. Sign out, Restart and Shut down ask you to confirm first.")
+                                    wrapMode: Text.WordWrap
+                                    color: center.settings.popupTertiaryTextColor
+                                    font: center.settings.popupMetaFont
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // ── WI-FI PAGE ───────────────────────────────────
                 // The Wi-Fi list opens inside the panel — its own page, not a
@@ -4807,250 +4709,6 @@ Item {
                     }
                 }
 
-                // ── CUSTOMIZE PAGE ───────────────────────────────
-                // The panel's own settings: the profile, the banner, the
-                // sections, the toggles and sliders, the tile colour —
-                // everything saved into custom.json beside the widget.
-                Item {
-                    id: customizePage
-
-                    width: pageHost.width
-                    height: pageHost.height
-                    clip: true
-                    visible: opacity > 0.01
-                    opacity: center.page === "customize" ? 1 : 0
-                    x: center.page === "customize" ? 0 : 18
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on x {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-
-                    Flickable {
-                        id: customizeScroll
-
-                        anchors.fill: parent
-                        clip: true
-                        contentWidth: width
-                        contentHeight: customizeColumn.implicitHeight + center.settings.scrollBottomMargin
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        ScrollBar.vertical: ScrollBar {
-                            policy: ScrollBar.AsNeeded
-                        }
-
-                        ColumnLayout {
-                            id: customizeColumn
-
-                            width: customizeScroll.width
-                            spacing: 10
-
-                            // ── SECTIONS ─────────────────────────
-                            SectionCard {
-                                title: qsTr("Sections")
-
-                                Repeater {
-                                    model: center.customizeSections
-
-                                    delegate: RowLayout {
-                                        id: sectionRow
-
-                                        required property var modelData
-
-                                        Layout.fillWidth: true
-                                        spacing: 4
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: center.sectionLabel(sectionRow.modelData.name)
-                                            textFormat: Text.PlainText
-                                            elide: Text.ElideRight
-                                            color: sectionRow.modelData.on ? center.settings.popupTextColor : center.settings.popupTertiaryTextColor
-                                            font: center.settings.popupSmallFont
-                                        }
-
-                                        IconButton {
-                                            glyph: center.settings.icons.up
-                                            iconSize: 11
-                                            boxSize: 22
-                                            tip: qsTr("Move up")
-                                            enabled: sectionRow.modelData.on
-                                            onClicked: center.moveSection(sectionRow.modelData.name, -1)
-                                        }
-
-                                        IconButton {
-                                            glyph: center.settings.icons.down
-                                            iconSize: 11
-                                            boxSize: 22
-                                            tip: qsTr("Move down")
-                                            enabled: sectionRow.modelData.on
-                                            onClicked: center.moveSection(sectionRow.modelData.name, 1)
-                                        }
-
-                                        PillSwitch {
-                                            checked: sectionRow.modelData.on
-                                            onToggled: center.setSectionVisible(sectionRow.modelData.name, checked)
-                                        }
-                                    }
-                                }
-                            }
-
-                            // ── QUICK TOGGLES ────────────────────
-                            SectionCard {
-                                title: qsTr("Quick toggles")
-
-                                Repeater {
-                                    model: ["nightLight", "theme", "microphone", "dnd"]
-
-                                    delegate: RowLayout {
-                                        id: quickKind
-
-                                        required property string modelData
-
-                                        Layout.fillWidth: true
-                                        spacing: 8
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData === "nightLight" ? qsTr("Night Light")
-                                                : modelData === "microphone" ? qsTr("Microphone")
-                                                : modelData === "dnd" ? qsTr("Do Not Disturb")
-                                                : qsTr("Theme")
-                                            color: center.settings.popupTextColor
-                                            font: center.settings.popupSmallFont
-                                        }
-
-                                        PillSwitch {
-                                            checked: center.effQuickToggles.indexOf(quickKind.modelData) !== -1
-                                            onToggled: {
-                                                custom.quickToggles = center.toggleInList(center.effQuickToggles, quickKind.modelData, checked)
-                                                center.scheduleSave()
-                                            }
-                                        }
-                                    }
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Tiles per row")
-                                        color: center.settings.popupTextColor
-                                        font: center.settings.popupSmallFont
-                                    }
-
-                                    Repeater {
-                                        model: [2, 3, 4]
-
-                                        delegate: Chip {
-                                            required property int modelData
-
-                                            text: `${modelData}`
-                                            on: center.effToggleColumns === modelData
-
-                                            onClicked: {
-                                                custom.toggleColumns = modelData
-                                                center.scheduleSave()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // ── SOUND & DISPLAY ──────────────────
-                            SectionCard {
-                                title: qsTr("Sound & display")
-
-                                Repeater {
-                                    model: ["brightness", "volume"]
-
-                                    delegate: RowLayout {
-                                        id: sliderKind
-
-                                        required property string modelData
-
-                                        Layout.fillWidth: true
-                                        spacing: 8
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData === "brightness" ? qsTr("Brightness") : qsTr("Volume")
-                                            color: center.settings.popupTextColor
-                                            font: center.settings.popupSmallFont
-                                        }
-
-                                        PillSwitch {
-                                            checked: center.effSliders.indexOf(sliderKind.modelData) !== -1
-                                            onToggled: {
-                                                custom.sliders = center.toggleInList(center.effSliders, sliderKind.modelData, checked)
-                                                center.scheduleSave()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // ── STYLE ────────────────────────────
-                            SectionCard {
-                                title: qsTr("Style")
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Wallpaper accent")
-                                        color: center.settings.popupSecondaryTextColor
-                                        font: center.settings.popupSmallFont
-                                    }
-
-                                    Rectangle {
-                                        Layout.preferredWidth: 48
-                                        Layout.preferredHeight: 26
-                                        radius: 13
-                                        color: center.settings.accentColor
-                                        border.width: 1
-                                        border.color: Qt.alpha(center.settings.onAccentColor, 0.35)
-                                        Behavior on color { ColorAnimation { duration: 260 } }
-                                    }
-
-                                    Text {
-                                        text: qsTr("Auto")
-                                        color: center.settings.popupTertiaryTextColor
-                                        font: center.settings.popupMetaFont
-                                    }
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Everything back to config.yaml's defaults")
-                                        color: center.settings.popupTertiaryTextColor
-                                        font: center.settings.popupMetaFont
-                                        wrapMode: Text.Wrap
-                                    }
-
-                                    Chip {
-                                        text: qsTr("Reset")
-                                        onClicked: {
-                                            center.resetCustom()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                }
-
                 // The little dropdown menus the header and sliders raise
                 SourceMenu {
                     id: screenMenu
@@ -5064,8 +4722,8 @@ Item {
                             required property string subtitle
 
                             text: `${name} · ${subtitle}`
-                            current: center.brightnessScreen !== "" ? subtitle === center.brightnessScreen : monitor === screenBrightness.monitor
-                            onTriggered: center.brightnessScreen = monitor === screenBrightness.monitor ? "" : subtitle
+                            current: center.brightnessScreen !== "" ? String(monitor) === center.brightnessScreen : monitor === screenBrightness.monitor
+                            onTriggered: center.brightnessScreen = monitor === screenBrightness.monitor ? "" : String(monitor)
                         }
 
                         onObjectAdded: (index, object) => screenMenu.insertItem(index, object as SourceItem)
@@ -5092,36 +4750,6 @@ Item {
                     }
                 }
 
-                WidgetMenu {
-                    id: powerMenu
-
-                    MenuItem {
-                        text: qsTr("Lock")
-                        onTriggered: { drawer.close(); session.run("lock") }
-                    }
-
-                    MenuItem {
-                        text: qsTr("Sleep")
-                        onTriggered: { drawer.close(); session.run("sleep") }
-                    }
-
-                    MenuItem {
-                        text: qsTr("Sign out")
-                        onTriggered: { drawer.close(); session.run("signout") }
-                    }
-
-                    MenuSeparator {}
-
-                    MenuItem {
-                        text: qsTr("Restart")
-                        onTriggered: { drawer.close(); session.run("restart") }
-                    }
-
-                    MenuItem {
-                        text: qsTr("Shut down")
-                        onTriggered: { drawer.close(); session.run("shutdown") }
-                    }
-                }
             }
         }
     }

@@ -23,12 +23,12 @@ Item {
     readonly property int percent: battery.data.percent
     readonly property bool charging: battery.data.charging
     readonly property color stateColorIcon: charging ? theme.colors.success
-        : percent <= 12 ? theme.colors.critical
-        : percent <= 25 ? theme.colors.warning
+        : percent <= ControlBus.batteryCriticalThreshold ? theme.colors.critical
+        : percent <= ControlBus.batteryLowThreshold ? theme.colors.warning
         : theme.colors.text
     readonly property color stateColorPopup: charging ? theme.colors.success
-        : percent <= 12 ? theme.colors.critical
-        : percent <= 25 ? theme.colors.warning
+        : percent <= ControlBus.batteryCriticalThreshold ? theme.colors.critical
+        : percent <= ControlBus.batteryLowThreshold ? theme.colors.warning
         : root.accentColor
     readonly property color accentColor: theme.colors.accent
 
@@ -69,6 +69,75 @@ Item {
 
     // The shared popout panel on the bar
     readonly property var popoutPanel: bar.popout ?? null
+
+    // Warn once at each configured threshold during a discharge cycle.
+    // Re-arm after the battery has recovered above the configured low threshold.
+    property int lastLowBatteryAlert: 0
+
+    Process { id: lowBatteryToast }
+
+    function sendLowBatteryToast(threshold: int): void {
+        const critical = threshold === ControlBus.batteryCriticalThreshold
+        const titleTemplate = critical ? ControlBus.batteryCriticalAlertTitle : ControlBus.batteryLowAlertTitle
+        const messageTemplate = critical ? ControlBus.batteryCriticalAlertMessage : ControlBus.batteryLowAlertMessage
+        const title = String(titleTemplate || (critical ? qsTr("Battery critically low") : qsTr("Low battery"))).trim()
+        const fallback = critical
+            ? qsTr("Battery is at %1%. Connect your charger now.")
+            : qsTr("Battery is at %1%. Consider connecting your charger.")
+        const body = String(messageTemplate || fallback).replace(/%1|\{percent\}/gi, String(percent)).trim()
+        const safeTitle = title.length > 0 ? title : (critical ? qsTr("Battery critically low") : qsTr("Low battery"))
+        const safeBody = body.length > 0 ? body : fallback.replace("%1", String(percent))
+        const xml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        const t = xml(safeTitle).replace(/'/g, "''")
+        const b = xml(safeBody).replace(/'/g, "''")
+        const ps = `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null;` +
+            `[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null;` +
+            `$x = New-Object Windows.Data.Xml.Dom.XmlDocument;` +
+            `$x.LoadXml('<toast><visual><binding template="ToastText02"><text id="1">${t}</text><text id="2">${b}</text></binding></visual></toast>');` +
+            `$n = [Windows.UI.Notifications.ToastNotification]::new($x);` +
+            `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('YASB').Show($n)`
+        lowBatteryToast.command = ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps]
+        lowBatteryToast.run()
+    }
+
+    function checkLowBattery(): void {
+        if (!ControlBus.batteryAlertsEnabled) {
+            lastLowBatteryAlert = 0
+            return
+        }
+        if (!present || charging)
+            return
+        const low = ControlBus.batteryLowThreshold
+        const critical = ControlBus.batteryCriticalThreshold
+        if (percent > low) {
+            lastLowBatteryAlert = 0
+            return
+        }
+        if (percent <= critical && lastLowBatteryAlert !== critical) {
+            lastLowBatteryAlert = critical
+            sendLowBatteryToast(critical)
+        } else if (percent <= low && percent > critical && lastLowBatteryAlert === 0) {
+            lastLowBatteryAlert = low
+            sendLowBatteryToast(low)
+        }
+    }
+
+    onPercentChanged: checkLowBattery()
+    onChargingChanged: checkLowBattery()
+
+    Connections {
+        target: ControlBus
+        function onBatteryAlertsEnabledChanged() { root.checkLowBattery() }
+        function onBatteryLowThresholdChanged() { root.checkLowBattery() }
+        function onBatteryCriticalThresholdChanged() { root.checkLowBattery() }
+    }
+
+    Timer {
+        interval: 1800
+        running: true
+        repeat: false
+        onTriggered: root.checkLowBattery()
+    }
 
     BatteryMonitor { id: battery }
 
@@ -163,9 +232,7 @@ Item {
 
                     ShapePath {
                         fillColor: "transparent"
-                        strokeColor: root.charging ? root.theme.colors.accent
-                            : root.percent <= 25 ? root.theme.colors.warning
-                            : root.stateColorPopup
+                        strokeColor: root.charging ? root.theme.colors.accent : root.stateColorPopup
                         strokeWidth: 6
                         capStyle: ShapePath.RoundCap
 

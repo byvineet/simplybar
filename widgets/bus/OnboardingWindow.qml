@@ -79,7 +79,7 @@ Window {
         fontsCheckProc.run()
     }
 
-    // Matugen is optional and is installed manually from the official Releases page.
+    // Matugen is optional and is installed separately.
     property string matugenStatus: "checking" // "checking" | "installed" | "missing"
 
     readonly property string matugenDirPath: {
@@ -105,7 +105,7 @@ Window {
         command: [
             "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
             `$p='${win.matugenDirPath.replace(/'/g, "''")}\\matugen.exe'; ` +
-            `if ((Test-Path $p) -or (Get-Command matugen.exe -EA SilentlyContinue)) { '1' } else { '0' }`
+            `if (Test-Path -LiteralPath $p -PathType Leaf) { '1' } else { '0' }`
         ]
         onFinished: win.matugenStatus = (String(output).trim() === "1") ? "installed" : "missing"
         onFailed: win.matugenStatus = "missing"
@@ -371,6 +371,11 @@ Window {
             searchResults = []
             return
         }
+        if (!ControlBus.isOnline) {
+            searchError = qsTr("You're offline. Check your connection and try again — you can also set your city later in Weather.")
+            searchResults = []
+            return
+        }
         searchingCity = true
         searchError = ""
         searchResults = []
@@ -458,7 +463,7 @@ Window {
         scale: btnMouse.pressed && enabledBtn ? 0.97 : 1.0
 
         Behavior on color { ColorAnimation { duration: 130 } }
-        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
         Text {
             id: btnLabel
@@ -485,7 +490,7 @@ Window {
         id: surface
         anchors.fill: parent
         radius: 20
-        color: Qt.alpha(win.theme.colors.background, Math.max(0.88, ControlBus.surfaceOpacity))
+        color: Qt.alpha(win.theme.colors.background, ControlBus.surfaceOpacity)
         border.width: 1
         border.color: win.theme.colors.border
 
@@ -634,7 +639,7 @@ Window {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
-                            text: qsTr("A customizable YASB desktop bar with modular widgets, quick controls, wallpaper-based theming, and interactive desktop features.")
+                            text: qsTr("A customizable desktop bar with helpful widgets, quick controls, and a look that suits you.")
                             textFormat: Text.PlainText
                             color: win.theme.colors.textSecondary
                             font.family: win.theme.popup.font.family
@@ -1121,7 +1126,7 @@ Window {
                     Text {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: qsTr("Enter your city for local weather powered by Open-Meteo (no API key required). You can also change your city anytime by clicking the Weather widget.")
+                        text: qsTr("Enter your city to see local weather. You can change it anytime from the Weather widget.")
                         textFormat: Text.PlainText
                         color: win.theme.colors.textSecondary
                         font.family: win.theme.popup.font.family
@@ -1326,7 +1331,7 @@ Window {
                                 color: win.theme.colors.divider
                             }
 
-                            // Google Sans status and source
+                            // Google Sans status
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 10
@@ -1360,7 +1365,7 @@ Window {
                                     }
 
                                     Text {
-                                        text: qsTr("Source: Google Fonts ↗")
+                                        text: qsTr("Font details ↗")
                                         color: win.theme.colors.accent
                                         font.family: win.theme.popup.font.family
                                         font.pixelSize: 10
@@ -1391,7 +1396,7 @@ Window {
                                 color: win.theme.colors.divider
                             }
 
-                            // Material Symbols Rounded status and source
+                            // Material Symbols Rounded status
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 10
@@ -1425,7 +1430,7 @@ Window {
                                     }
 
                                     Text {
-                                        text: qsTr("Source: Material Design Icons ↗")
+                                        text: qsTr("Font details ↗")
                                         color: win.theme.colors.accent
                                         font.family: win.theme.popup.font.family
                                         font.pixelSize: 10
@@ -1456,7 +1461,7 @@ Window {
                                 color: win.theme.colors.divider
                             }
 
-                            // One dedicated action row keeps the install button clear of source links.
+                            // One dedicated action row keeps the install button clear of font details.
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 10
@@ -1546,7 +1551,7 @@ Window {
                     }
 
                     // Optional Wallpaper Accent helper, grouped with the font dependency above.
-                    // Matugen is optional and is obtained from the official Releases page.
+                    // Matugen is optional and is not bundled with SimplyBar.
                     WizardCard {
                         Layout.fillWidth: true
                         implicitHeight: matugenColumn.implicitHeight + 20
@@ -1589,7 +1594,7 @@ Window {
                                             ? qsTr("Checking for Matugen…")
                                             : win.matugenStatus === "installed"
                                                 ? qsTr("Matugen was detected. Wallpaper Accent is ready to use.")
-                                                : qsTr("Matugen is optional. To use Wallpaper Accent, download the Windows build from GitHub Releases and place matugen.exe in SimplyBar’s matugen folder, or make it available on PATH. Dark and Light themes work without it.")
+                                                : qsTr("Matugen is optional. To use Wallpaper Accent, add matugen.exe to SimplyBar’s matugen folder. Dark and Light themes work without it.")
                                         color: win.theme.colors.textSecondary
                                         font.family: win.theme.popup.font.family
                                         font.pixelSize: 10
@@ -1602,7 +1607,7 @@ Window {
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
                                     visible: win.matugenStatus === "missing"
-                                    text: qsTr("Download Matugen from Releases")
+                                    text: qsTr("Get Matugen")
                                     onClicked: win.openMatugenReleases()
                                 }
                             }
@@ -1865,7 +1870,7 @@ Window {
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("You can reopen this wizard or customize everything anytime from Control Center → Settings.")
+                        text: qsTr("You can reopen this wizard and adjust your bar from Settings whenever you need.")
                         color: win.theme.colors.textTertiary
                         font.family: win.theme.popup.font.family
                         font.pixelSize: 11

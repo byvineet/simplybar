@@ -2,7 +2,7 @@
   "id": "controlcenter",
   "type": "widget",
   "title": "Control Center",
-  "description": "Unified top-bar connectivity pill and edge Quick Settings Control Center for Wi-Fi, Bluetooth, volume, brightness, toggles, focus timers, and notifications.",
+  "description": "Quick access to Wi-Fi, Bluetooth, audio, brightness, focus tools, and notifications.",
   "version": 1,
-  "released": "2026-12-04"
+  "released": "2026-12-11"
 }

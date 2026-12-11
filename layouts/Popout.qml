@@ -1,4 +1,5 @@
 import QtQuick
+import "../widgets/bus"
 import QtQuick.Shapes
 import Yasb.Bar
 
@@ -45,10 +46,10 @@ Window {
     }
     property real depth: targetDepth
     readonly property string edge: bar.edge
-    property list<real> fadeInCurve: [0.22, 1.0, 0.36, 1.0, 1, 1]
-    property int fadeInDuration: 200
-    property list<real> fadeOutCurve: [0.3, 0, 0.8, 0.15, 1, 1]
-    property int fadeOutDuration: 150
+    property list<real> fadeInCurve: ControlBus.motionFadeInCurve
+    property int fadeInDuration: ControlBus.motionFadeDuration
+    property list<real> fadeOutCurve: ControlBus.motionFadeOutCurve
+    property int fadeOutDuration: Math.round(ControlBus.motionFadeDuration * ControlBus.motionExitScale)
     // Retained as a compatibility setting for existing layouts; the top
     // popup shape is now a rounded rectangle with a small border connector.
     property real fillet: 24
@@ -80,7 +81,7 @@ Window {
     // One shared material for every widget. Media may supply blurred artwork behind
     // a light scrim; all other widgets use the same bar-matched glass fill.
     property color panelColor: activeBackdropSource.toString().length > 0
-        ? Qt.alpha(bar.theme.colors.background, 0.70)
+        ? Qt.alpha(bar.theme.colors.background, ControlBus.surfaceOpacity)
         : bar.color
     property color panelBorderColor: bar.theme.colors.border
     Behavior on panelColor { ColorAnimation { duration: 220; easing.type: Easing.InOutQuad } }
@@ -93,9 +94,9 @@ Window {
     property real reveal: 0
     // The overshooting curve takes the reveal past 1 while opening and below 0 while closing
     readonly property real shownDepth: Math.max(0, depth * reveal)
-    property list<real> spatialCurve: [0.22, 1.0, 0.36, 1.0, 1, 1]
+    property list<real> spatialCurve: ControlBus.motionSpatialCurve
     // Growing, shrinking and moving smoothly; contents fade in and out
-    property int spatialDuration: 300
+    property int spatialDuration: ControlBus.motionSpatialDuration
     property bool springActive: false
     property real start: targetStart
     // The squash and stretch while moving: a spring pulls the panel toward a stretch of 1 + speed * stretchScale
@@ -455,8 +456,8 @@ Window {
     NumberAnimation {
         id: exit
 
-        duration: popout.spatialDuration
-        easing.bezierCurve: popout.spatialCurve
+        duration: Math.round(popout.spatialDuration * ControlBus.motionExitScale)
+        easing.bezierCurve: ControlBus.motionFadeOutCurve
         easing.type: Easing.BezierSpline
         property: "reveal"
         target: popout

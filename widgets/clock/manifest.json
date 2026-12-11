@@ -1,7 +1,7 @@
 {
   "id": "clock",
   "title": "Clock",
-  "description": "The time and date",
+  "description": "Clock, world clocks, calendar, public holidays, and personal events.",
   "version": 1,
-  "released": "2026-11-20"
+  "released": "2026-12-11"
 }

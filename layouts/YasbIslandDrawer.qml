@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
 import Yasb.Bar
+import "../widgets/bus"
 
 // The project-local rounded glass drawer that grows from a bar/screen edge. Anchored top-bar drawers
 // can draw two fine border stems to align the card with their source widget. Contents slide
@@ -34,9 +35,10 @@ Window {
     readonly property real topConnectorGap: edge === "top" && anchorItem
         ? Math.min(connectorGap, Math.max(0, shownDepth * 0.5)) : 0
     property real padding: 16
-    property int spatialDuration: 260
-    property list<real> spatialCurve: [0.22, 1.0, 0.36, 1.0, 1, 1]
-    property int fadeDuration: 180
+    // The one motion language every panel shares — tokens in ControlBus
+    property int spatialDuration: ControlBus.motionSpatialDuration
+    property list<real> spatialCurve: ControlBus.motionSpatialCurve
+    property int fadeDuration: ControlBus.motionFadeDuration
     // Match the bar's translucent material instead of using a separate solid panel.
     // Match the real rendered bar fill exactly, including its alpha and theme transitions.
     property color panelColor: bar.color
@@ -58,7 +60,6 @@ Window {
     property real reveal: 0
     property real contentsShown: 0
     property int framesUntilHidden: 0
-
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property Item item: holder.children.length > 0 ? holder.children[0] : null
     readonly property real contentAlong: item ? (vertical ? item.implicitHeight : item.implicitWidth) : 0
@@ -258,7 +259,7 @@ Window {
             property: "contentsShown"
             to: 1
             duration: drawer.fadeDuration
-            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1]
+            easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionFadeInCurve
         }
     }
 
@@ -269,15 +270,15 @@ Window {
             target: drawer
             property: "reveal"
             to: 0
-            duration: drawer.spatialDuration * 0.7
-            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.3, 0, 0.8, 0.15, 1, 1]
+            duration: Math.round(drawer.spatialDuration * ControlBus.motionExitScale)
+            easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionFadeOutCurve
         }
         NumberAnimation {
             target: drawer
             property: "contentsShown"
             to: 0
-            duration: drawer.fadeDuration * 0.7
-            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.3, 0, 0.8, 0.15, 1, 1]
+            duration: Math.round(drawer.fadeDuration * ControlBus.motionExitScale)
+            easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionFadeOutCurve
         }
         onFinished: {
             drawer.framesUntilHidden = 2

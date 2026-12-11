@@ -2,7 +2,7 @@
   "id": "media",
   "type": "widget",
   "title": "Media",
-  "description": "Now-playing island with track controls, artwork, visualizer and lyrics; includes explicit root dimensions for reliable bar layout.",
+  "description": "Control music, view album artwork, and follow synced lyrics.",
   "version": 1,
-  "released": "2026-12-04"
+  "released": "2026-12-11"
 }

@@ -18,7 +18,6 @@ import "../bus"
 // rounded glass card: a circular cover, track details, seek bar,
 // controls and horizontal spectrum bars. The LYRICS pill widens the island
 // sideways with the same spring, and the synced words fill in
-// letter by letter and glow with the bass, YASBElestia's
 // dashboard media tab carried over whole. A click plays or pauses.
 // ─────────────────────────────────────────────────────────────
 Item {
@@ -55,7 +54,10 @@ Item {
         ControlBus.hasMediaAccent = hasTrack
     }
 
-    Component.onDestruction: ControlBus.hasMediaAccent = false
+    Component.onDestruction: {
+        root.abortLyricsRequest()
+        ControlBus.hasMediaAccent = false
+    }
 
     readonly property color fallbackAccent: root.bar.theme.colors.accent
     property color accent: fallbackAccent
@@ -69,8 +71,20 @@ Item {
             root.extractArtworkAccent()
         }
         function onMediaShowLyricsChanged() {
-            if (!ControlBus.mediaShowLyrics && root.lyricsExpanded)
+            if (!ControlBus.mediaShowLyrics) {
                 root.lyricsExpanded = false
+                root.fetchLyrics()   // clears, and drops any reply in flight
+            } else if (root.popoutShown) {
+                root.fetchLyrics()
+            }
+        }
+        function onOnlineStatusChanged() {
+            if (ControlBus.isOnline && root.lyricsState === "error" && root.hasTrack && ControlBus.mediaShowLyrics)
+                root.retryLyrics()
+            else if (!ControlBus.isOnline && root.activeLyricsRequest) {
+                root.abortLyricsRequest()
+                root.lyricsState = "error"
+            }
         }
     }
     readonly property real songProgress: nowPlaying.duration > 0
@@ -78,9 +92,6 @@ Item {
         : 0
 
     property real smoothProgress: songProgress
-    Behavior on smoothProgress {
-        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
-    }
 
     Behavior on accent {
         ColorAnimation { duration: 280; easing.type: Easing.InOutCubic }
@@ -90,6 +101,10 @@ Item {
     readonly property var popoutPanel: bar.popout ?? null
     readonly property bool popoutShown: popoutPanel !== null
         && popoutPanel.visible && popoutPanel.widget === root
+    onPopoutShownChanged: {
+        if (popoutShown)
+            fetchLyrics()
+    }
 
     // ─────────────────────────────────────────
     // LYRICS — the pane that widens the island
@@ -118,12 +133,14 @@ Item {
             })
     }
 
-    // Lyrics from lrclib.net for what's playing, sent the track's
-    // title and artist: each line with its time in seconds, or -1
-    // when the lyrics aren't synced
+    // Look up synced lyrics using the current track title and artist.
+    // Each line includes its time in seconds, or -1 when unsynced.
     property var lyrics: []
     property string lyricsKey: ""
-    // loading, ready or none
+    property string lyricsTrackKey: ""
+    property var lyricsCache: ({})
+    property var activeLyricsRequest: null
+    // loading, ready, error or none
     property string lyricsState: "none"
     // Where the track is, on a clock of its own: it runs from the last
     // anchor while playing and only takes Windows' position again when
@@ -148,13 +165,15 @@ Item {
     // Seconds the lyrics wait behind the track; synced lyrics mark when a
     // line starts, so a little delay keeps the fill on the voice instead
     // of ahead of it
-    property real lyricsDelay: 0.35
+    readonly property real lyricsDelay: ControlBus.mediaLyricsOffsetMs / 1000
     readonly property real lyricTime: playhead - lyricsDelay
 
     readonly property int lyricIndex: {
         let found = -1
         for (let i = 0; i < lyrics.length; i++) {
-            if (lyrics[i].time < 0 || lyrics[i].time > lyricTime)
+            if (lyrics[i].time < 0)
+                continue
+            if (lyrics[i].time > lyricTime)
                 break
             found = i
         }
@@ -166,9 +185,17 @@ Item {
     // start at, so those lines fill word by word on time
     function parseLrc(text: string): var {
         const lines = []
-        const lineTag = /\[(\d+):(\d+(?:\.\d+)?)\]/g
-        const wordTag = /<(\d+):(\d+(?:\.\d+)?)>/g
-        for (const raw of text.split("\n")) {
+        const lineTag = /\[(\d+):(\d{1,2})(?:\.(\d{1,3}))?\]/g
+        const wordTag = /<(\d+):(\d{1,2})(?:\.(\d{1,3}))?>/g
+        const secondsFromParts = (minutes, seconds, fraction) => {
+            const fractionText = String(fraction || "")
+            const decimal = fractionText.length > 0 ? Number("0." + fractionText) : 0
+            return Number(minutes) * 60 + Number(seconds) + decimal
+        }
+        for (const rawLine of String(text || "").split(/\r?\n/)) {
+            const raw = rawLine.trim()
+            if (!raw)
+                continue
             const body = raw.replace(/\[[^\]]*\]/g, "")
             const marks = []
             let words = ""
@@ -177,104 +204,261 @@ Item {
             wordTag.lastIndex = 0
             while ((match = wordTag.exec(body)) !== null) {
                 words += body.slice(last, match.index)
-                marks.push({ time: Number(match[1]) * 60 + Number(match[2]), offset: words.length })
+                marks.push({
+                    time: secondsFromParts(match[1], match[2], match[3]),
+                    offset: words.length
+                })
                 last = match.index + match[0].length
             }
             words += body.slice(last)
-            // QML's JavaScript has no trimStart or trimEnd
             const trimmed = words.replace(/^\s+/, "")
             const shift = words.length - trimmed.length
             words = trimmed.replace(/\s+$/, "")
+            if (!words)
+                continue
             for (const mark of marks)
                 mark.offset = Math.max(0, Math.min(words.length, mark.offset - shift))
             lineTag.lastIndex = 0
-            while ((match = lineTag.exec(raw)) !== null)
-                lines.push({ time: Number(match[1]) * 60 + Number(match[2]), text: words, marks: marks })
+            while ((match = lineTag.exec(raw)) !== null) {
+                lines.push({
+                    time: secondsFromParts(match[1], match[2], match[3]),
+                    text: words,
+                    marks: marks
+                })
+            }
         }
         return lines.sort((a, b) => a.time - b.time)
     }
 
-    // How many characters of a line are sung at a time, fractional for the
-    // letter being sung. Word marks give it exactly; otherwise the line
-    // fills at a singing pace (charSeconds a letter) within its time
+    // Character timing used by the synced karaoke line. Keep this helper
+    // alongside parseLrc: the lyric Text delegates depend on all three
+    // rendering helpers below.
     property real charSeconds: 0.11
 
     function sungChars(index: int, at: real): real {
         const line = lyrics[index]
-        if (!line || line.time < 0)
+        if (!line || Number(line.time) < 0)
             return 0
-        const length = line.text.length
-        const marks = line.marks ?? []
+
+        const text = String(line.text || "")
+        const length = text.length
+        const marks = Array.isArray(line.marks) ? line.marks : []
         if (marks.length > 0) {
             let chars = 0
             for (let i = 0; i < marks.length; i++) {
-                const mark = marks[i], next = marks[i + 1]
-                if (at < mark.time)
+                const mark = marks[i]
+                const next = marks[i + 1]
+                if (at < Number(mark.time))
                     break
-                const end = next ? next.offset : length
-                const span = next ? Math.max(0.05, next.time - mark.time) : Math.max(0.3, (end - mark.offset) * charSeconds)
-                chars = mark.offset + (end - mark.offset) * Math.min(1, (at - mark.time) / span)
+                const start = Math.max(0, Math.min(length, Number(mark.offset) || 0))
+                const end = next ? Math.max(start, Math.min(length, Number(next.offset) || 0)) : length
+                const span = next
+                    ? Math.max(0.05, Number(next.time) - Number(mark.time))
+                    : Math.max(0.3, (end - start) * charSeconds)
+                chars = start + (end - start) * Math.min(1, Math.max(0, (at - Number(mark.time)) / span))
             }
             return chars
         }
-        const next = lyrics[index + 1]
-        const gap = next && next.time >= 0 ? next.time - line.time : 4
+
+        const nextLine = lyrics[index + 1]
+        const gap = nextLine && Number(nextLine.time) >= 0
+            ? Number(nextLine.time) - Number(line.time) : 4
         const span = Math.max(0.6, Math.min(gap * 0.9, length * charSeconds))
-        return length * Math.max(0, Math.min(1, (at - line.time) / span))
+        return length * Math.max(0, Math.min(1, (at - Number(line.time)) / span))
     }
 
     function escapeHtml(text: string): string {
-        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        return String(text || "").replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
 
-    // A line as rich text: the sung part in the accent, the letter being
-    // sung fading into it, the rest dim
     function karaoke(text: string, chars: real, lit: color, dim: color): string {
-        const whole = Math.floor(chars)
-        const edge = text.charAt(whole)
-        const tint = Qt.tint(dim, Qt.alpha(lit, chars - whole))
-        return `<span style="color:${lit}">${escapeHtml(text.slice(0, whole))}</span>`
-            + (edge ? `<span style="color:${tint}">${escapeHtml(edge)}</span>` : "")
-            + `<span style="color:${dim}">${escapeHtml(text.slice(whole + 1))}</span>`
+        const safeText = String(text || "")
+        const whole = Math.max(0, Math.min(safeText.length, Math.floor(Number(chars) || 0)))
+        const edge = safeText.charAt(whole)
+        const tint = Qt.tint(dim, Qt.alpha(lit, Math.max(0, Math.min(1, (Number(chars) || 0) - whole))))
+        return `<span style=\"color:${lit}\">${escapeHtml(safeText.slice(0, whole))}</span>`
+            + (edge ? `<span style=\"color:${tint}\">${escapeHtml(edge)}</span>` : "")
+            + `<span style=\"color:${dim}\">${escapeHtml(safeText.slice(whole + 1))}</span>`
+    }
+
+    function abortLyricsRequest() {
+        if (!activeLyricsRequest)
+            return
+        try {
+            activeLyricsRequest.onreadystatechange = null
+            activeLyricsRequest.onerror = null
+            activeLyricsRequest.abort()
+        } catch (e) { }
+        activeLyricsRequest = null
+    }
+
+    function currentLyricsTrackKey(): string {
+        return nowPlaying.available && nowPlaying.title
+            ? `${String(nowPlaying.artist || "").trim()}|${String(nowPlaying.title || "").trim()}`
+            : ""
+    }
+
+    function handleTrackChanged() {
+        const key = currentLyricsTrackKey()
+        if (key === lyricsTrackKey)
+            return
+        lyricsTrackKey = key
+        abortLyricsRequest()
+        lyricsKey = ""
+        lyrics = []
+        lyricsState = "none"
+        anchor(nowPlaying.position)
+        if (key !== "" && (popoutShown || lyricsExpanded))
+            fetchLyrics()
+    }
+
+    function normalizedMetadata(value): string {
+        return String(value || "").toLowerCase()
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]+/g, " ")
+            .replace(/\s+/g, " ").trim()
+    }
+
+    function chooseLyricsResult(results: var): var {
+        if (!Array.isArray(results) || results.length === 0)
+            return null
+        const wantedTitle = normalizedMetadata(nowPlaying.title)
+        const wantedArtist = normalizedMetadata(nowPlaying.artist)
+        const wantedDuration = Number(nowPlaying.duration) || 0
+        let best = null
+        let bestScore = -Infinity
+        for (let i = 0; i < results.length; i++) {
+            const item = results[i]
+            if (!item || (!item.syncedLyrics && !item.plainLyrics))
+                continue
+            const title = normalizedMetadata(item.trackName)
+            const artist = normalizedMetadata(item.artistName)
+            const exactTitle = title === wantedTitle
+            const partialTitle = title && wantedTitle && (title.includes(wantedTitle) || wantedTitle.includes(title))
+            const exactArtist = artist === wantedArtist && wantedArtist !== ""
+            const partialArtist = artist && wantedArtist && (artist.includes(wantedArtist) || wantedArtist.includes(artist))
+            // A nearby title or artist is not enough by itself. Search results can
+            // include covers, live editions, and same-name tracks.
+            if (!exactTitle && !partialTitle)
+                continue
+            if (wantedArtist && artist && !exactArtist && !partialArtist)
+                continue
+            let score = exactTitle ? 100 : 48
+            if (exactArtist) score += 65
+            else if (partialArtist) score += 28
+            if (item.syncedLyrics) score += 35
+            if (wantedDuration > 0 && Number(item.duration) > 0)
+                score -= Math.min(60, Math.abs(Number(item.duration) - wantedDuration) * 1.6)
+            if (score > bestScore) {
+                bestScore = score
+                best = item
+            }
+        }
+        return bestScore >= 42 ? best : null
+    }
+
+    function rememberLyrics(key: string, lines: var, state: string) {
+        const next = Object.assign({}, lyricsCache)
+        next[key] = { lines: lines, state: state, savedAt: Date.now() }
+        const keys = Object.keys(next).sort((a, b) => next[a].savedAt - next[b].savedAt)
+        while (keys.length > 24)
+            delete next[keys.shift()]
+        lyricsCache = next
+    }
+
+    // A retry bypasses a cached empty result and starts a fresh request.
+    function retryLyrics() {
+        const key = currentLyricsTrackKey()
+        if (key) {
+            const next = Object.assign({}, lyricsCache)
+            delete next[key]
+            lyricsCache = next
+        }
+        lyricsKey = ""
+        fetchLyrics()
     }
 
     function fetchLyrics() {
-        const key = nowPlaying.available && nowPlaying.title ? `${nowPlaying.artist}|${nowPlaying.title}` : ""
+        if (!ControlBus.mediaShowLyrics) {
+            abortLyricsRequest()
+            lyricsKey = ""
+            lyrics = []
+            lyricsState = "none"
+            return
+        }
+        const key = currentLyricsTrackKey()
         if (key === lyricsKey)
             return
+        abortLyricsRequest()
         lyricsKey = key
         lyrics = []
         if (key === "") {
             lyricsState = "none"
             return
         }
+
+        const cached = lyricsCache[key]
+        if (cached && Date.now() - Number(cached.savedAt || 0) < (cached.state === "ready" ? 7 * 86400000 : 60 * 60 * 1000)) {
+            lyrics = cached.lines || []
+            lyricsState = cached.state === "ready" && lyrics.length > 0 ? "ready" : "none"
+            return
+        }
+        if (!ControlBus.isOnline) {
+            lyricsState = "error"
+            return
+        }
         lyricsState = "loading"
         const request = new XMLHttpRequest()
+        activeLyricsRequest = request
+        request.timeout = 12000
         request.onreadystatechange = () => {
-            if (request.readyState !== XMLHttpRequest.DONE || key !== lyricsKey)
+            if (request.readyState !== XMLHttpRequest.DONE || activeLyricsRequest !== request)
                 return
+            activeLyricsRequest = null
+            if (key !== lyricsKey || key !== currentLyricsTrackKey())
+                return
+            if (request.status === 0 || request.status >= 500) {
+                lyricsState = "error"
+                return
+            }
             let results = []
             try {
                 results = request.status === 200 ? JSON.parse(request.responseText) : []
             } catch (error) {
-                results = []
+                lyricsState = "error"
+                return
             }
-            // Synced lyrics first, then the one closest in length to the track
-            const length = nowPlaying.duration
-            results.sort((a, b) => (!!b.syncedLyrics - !!a.syncedLyrics)
-                || (length > 0 ? Math.abs(a.duration - length) - Math.abs(b.duration - length) : 0))
-            const best = results.find(result => result.syncedLyrics || result.plainLyrics)
+            const best = chooseLyricsResult(results)
+            let nextLyrics = []
             if (best?.syncedLyrics)
-                lyrics = parseLrc(best.syncedLyrics)
+                nextLyrics = parseLrc(best.syncedLyrics)
             else if (best?.plainLyrics)
-                lyrics = best.plainLyrics.split("\n").map(line => ({ time: -1, text: line.trim(), marks: [] }))
-            lyricsState = lyrics.length > 0 ? "ready" : "none"
-            // Keep the lyrics surface open even when a track has no match.
-            // The pane can display its empty/loading state instead of vanishing
-            // during playback or a metadata refresh.
+                nextLyrics = String(best.plainLyrics).split(/\r?\n/)
+                    .map(line => ({ time: -1, text: line.trim(), marks: [] }))
+                    .filter(line => line.text.length > 0)
+            lyrics = nextLyrics
+            lyricsState = nextLyrics.length > 0 ? "ready" : "none"
+            rememberLyrics(key, nextLyrics, lyricsState)
         }
-        request.open("GET", `https://lrclib.net/api/search?track_name=${encodeURIComponent(nowPlaying.title)}`
-            + `&artist_name=${encodeURIComponent(nowPlaying.artist)}`)
+        request.onerror = () => {
+            if (activeLyricsRequest !== request || key !== lyricsKey)
+                return
+            activeLyricsRequest = null
+            lyricsState = "error"
+        }
+        request.ontimeout = () => {
+            if (activeLyricsRequest !== request || key !== lyricsKey)
+                return
+            activeLyricsRequest = null
+            lyricsState = "error"
+        }
+        const artistQuery = nowPlaying.artist
+            ? `&artist_name=${encodeURIComponent(nowPlaying.artist)}` : ""
+        request.open("GET", `https://lrclib.net/api/search?track_name=${encodeURIComponent(nowPlaying.title)}${artistQuery}`)
+        try {
+            request.setRequestHeader("X-User-Agent", "SimplyBar/2.0.0 (https://github.com/byvineet/simplybar)")
+        } catch (error) { }
         request.send()
     }
 
@@ -311,7 +495,7 @@ component CircularArtwork: Item {
     width: diameter
     height: diameter
 
-    // Placeholder
+    // Fallback artwork shown whenever a media session has no usable cover image.
     Rectangle {
         anchors.fill: parent
         radius: circularArtwork.cornerRadius
@@ -381,7 +565,6 @@ component CircularArtwork: Item {
         )
     }
 }
-
 
     // One of the island's round buttons — a glyph in a hover pill that
     // squashes a little when pressed
@@ -483,24 +666,12 @@ component CircularArtwork: Item {
         onThumbnailChanged: root.extractArtworkAccent()
         onAvailableChanged: {
             root.extractArtworkAccent()
-            // Windows can briefly drop/recreate the media session during
-            // playback. Clear stale text, but never collapse a pane the user
-            // explicitly expanded. When the session returns, fetch the new track.
-            if (!nowPlaying.available) {
-                root.lyrics = []
-                root.lyricsKey = ""
-                root.lyricsState = "none"
-            } else {
-                root.anchor(nowPlaying.position)
-                if (root.popoutShown || root.lyricsExpanded)
-                    root.fetchLyrics()
-            }
+            // Invalidate any in-flight lookup as soon as Windows replaces a
+            // session. A hidden popup must never let old-track lyrics win a race.
+            root.handleTrackChanged()
         }
-        onTitleChanged: {
-            root.anchor(nowPlaying.position)
-            if (root.popoutShown || root.lyricsExpanded)
-                root.fetchLyrics()
-        }
+        onTitleChanged: root.handleTrackChanged()
+        onArtistChanged: root.handleTrackChanged()
         onPlayingChanged: root.anchor(nowPlaying.position)
         onPositionChanged: {
             if (!nowPlaying.playing || Math.abs(nowPlaying.position - root.estimate()) > root.resyncThreshold)
@@ -587,11 +758,11 @@ component CircularArtwork: Item {
         }
     }
 
-    // Lightweight music levels for the horizontal spectrum bars
+    // Lightweight 5-band analyser for the compact bar visualizer.
     AudioLevels {
-        id: audioLevels
+        id: compactAudioLevels
         source: "auto"
-        bands: 32
+        bands: 5
         stereo: false
         sensitivity: 74
         smoothness: 60
@@ -600,16 +771,18 @@ component CircularArtwork: Item {
         running: root.hasTrack && nowPlaying.playing
     }
 
+    // Higher-resolution analyser only runs while the media popout is open
+    // and its visualizer is enabled, keeping idle CPU use low.
     AudioLevels {
-        id: audioLevelsBar
+        id: popupAudioLevels
         source: "auto"
-        bands: 5
+        bands: 36
         stereo: false
-        sensitivity: 80
-        smoothness: 20
+        sensitivity: 74
+        smoothness: 60
         autoGain: true
-        framerate: 30
-        running: root.hasTrack && nowPlaying.playing
+        framerate: 45
+        running: root.hasTrack && nowPlaying.playing && root.popoutShown && ControlBus.mediaShowVisualizer
     }
 
     // The playhead, on the clock of its own, while the island shows
@@ -620,6 +793,37 @@ component CircularArtwork: Item {
         onTriggered: root.playhead = root.estimate()
     }
 
+    // ── Scroll the island to change the system volume ──
+    // Shares the step size and scroll direction of the hot corners
+    AudioOutput { id: speakers }
+
+    property bool volumeHintShown: false
+    property int volumeHintLevel: 0
+    property real wheelRemainder: 0
+
+    function scrollVolume(deltaY: real) {
+        if (!speakers.available || deltaY === 0)
+            return
+        // Touchpads send many small deltas: step once per full notch
+        wheelRemainder += deltaY
+        const notches = Math.trunc(wheelRemainder / 120)
+        if (notches === 0)
+            return
+        wheelRemainder -= notches * 120
+        const dir = ControlBus.hotCornersInvertWheel ? -1 : 1
+        const base = volumeHintShown ? volumeHintLevel : Math.round(speakers.volume)
+        volumeHintLevel = Math.max(0, Math.min(100, base + notches * dir * ControlBus.hotCornersVolumeStep))
+        speakers.setVolume(volumeHintLevel)
+        volumeHintShown = true
+        volumeHintTimer.restart()
+    }
+
+    Timer {
+        id: volumeHintTimer
+        interval: 900
+        onTriggered: root.volumeHintShown = false
+    }
+
     MouseArea {
         id: barMouse
         anchors.fill: parent
@@ -628,6 +832,9 @@ component CircularArtwork: Item {
         onClicked: function(mouse) {
             if (root.hasTrack)
                 nowPlaying.playPause()
+        }
+        onWheel: function(wheel) {
+            root.scrollVolume(wheel.angleDelta.y)
         }
     }
 
@@ -693,14 +900,35 @@ component CircularArtwork: Item {
             }
         }
 
-        // The track's name — the widget's width eases out for it on hover
-        Label {
+        // The track's name — the widget's width eases out for it on hover.
+        // While scrolling, the volume level takes its place for a moment
+        Item {
             Layout.alignment: Qt.AlignVCenter
-            text: (nowPlaying.title || qsTr("Playing")) + (nowPlaying.artist ? " · " + nowPlaying.artist : "")
-            color: root.bar.theme.colors.text
-            font: root.bar.theme.bar.font
-            elide: Text.ElideRight
             Layout.maximumWidth: root.titleMaxWidth
+            implicitWidth: Math.max(titleLabel.implicitWidth,
+                root.volumeHintShown ? volumeLabel.implicitWidth : 0)
+            implicitHeight: titleLabel.implicitHeight
+
+            Label {
+                id: titleLabel
+                anchors.fill: parent
+                visible: !root.volumeHintShown
+                text: (nowPlaying.title || qsTr("Playing")) + (nowPlaying.artist ? " · " + nowPlaying.artist : "")
+                color: root.bar.theme.colors.text
+                font: root.bar.theme.bar.font
+                elide: Text.ElideRight
+            }
+
+            Label {
+                id: volumeLabel
+                anchors.fill: parent
+                visible: root.volumeHintShown
+                text: speakers.muted ? qsTr("Muted · %1%").arg(root.volumeHintLevel)
+                    : qsTr("Volume %1%").arg(root.volumeHintLevel)
+                color: root.accent
+                font: root.bar.theme.bar.font
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
 
         // Compact 5-bar audio visualizer — smoothly hides when paused or stopped
@@ -732,7 +960,7 @@ component CircularArtwork: Item {
         id: miniBar
         required property int index
 
-        readonly property real lvl: audioLevelsBar.levels[index] ?? 0
+        readonly property real lvl: compactAudioLevels.levels[index] ?? 0
 
         anchors.verticalCenter: parent.verticalCenter
         width: 2
@@ -831,7 +1059,6 @@ Item {
     }
 }
 
-
             // ── THE VISUALIZER — horizontal music levels behind the controls ──
             Item {
                 id: visualizer
@@ -852,8 +1079,7 @@ Item {
 
                         required property int index
 
-                        // The bars rise from the panel's floor, behind the cover and the controls
-                        readonly property real level: audioLevels.levels[Math.floor(index * 32 / 36)] ?? 0
+                        readonly property real level: popupAudioLevels.levels[index] ?? 0
 
                         visible: true
                         x: Math.round(index * visualizer.width / 36)
@@ -864,10 +1090,6 @@ Item {
                         radius: 2
                         color: root.accent
                         opacity: 0.28
-
-                        Behavior on height {
-                            NumberAnimation { duration: 90; easing.type: Easing.OutQuad }
-                        }
                     }
                 }
 
@@ -962,11 +1184,6 @@ Item {
                                 height: parent.height
                                 radius: 2
                                 color: root.accent
-
-                                Behavior on width {
-                                    enabled: !seekArea.pressed
-                                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-                                }
                             }
                         }
 
@@ -1016,7 +1233,7 @@ Item {
                         Item { Layout.fillWidth: true }
 
                         Text {
-                            text: root.formatTime(nowPlaying.duration / 1000)
+                            text: root.formatTime(nowPlaying.duration)
                             color: root.bar.theme.colors.textTertiary
                             font.family: root.bar.theme.popup.font.family
                             font.pixelSize: 10
@@ -1101,8 +1318,12 @@ Item {
                             visible: ControlBus.mediaShowLyrics
 
                             // Keep the pill clickable while expanded, even if a track swap
-                            // temporarily moves the state back to loading/empty.
-                            readonly property bool usable: root.lyricsState === "ready" || root.lyricsExpanded
+                            // temporarily moves the state back to loading/empty; a fetch
+                            // error keeps it clickable so the press retries it.
+                            readonly property bool usable: root.lyricsState === "ready"
+                                || root.lyricsState === "loading"
+                                || root.lyricsState === "error"
+                                || root.lyricsExpanded
 
                             implicitWidth: lyricsRow.implicitWidth + 20
                             implicitHeight: 28
@@ -1138,7 +1359,7 @@ Item {
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: root.lyricsState === "loading" ? qsTr("Lyrics") : qsTr("Lyrics")
+                                    text: root.lyricsState === "loading" ? qsTr("Finding..") : qsTr("Lyrics")
                                     textFormat: Text.PlainText
                                     color: root.lyricsExpanded ? root.accent : root.bar.theme.colors.textSecondary
                                     font.family: root.bar.theme.popup.font.family
@@ -1153,6 +1374,10 @@ Item {
                                 hoverEnabled: true
                                 cursorShape: lyricsButton.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
+                                    if (root.lyricsState === "error") {
+                                        root.retryLyrics()
+                                        return
+                                    }
                                     if (!lyricsButton.usable)
                                         return
                                     root.lyricsExpanded = !root.lyricsExpanded
@@ -1169,7 +1394,7 @@ Item {
                     }
                 }
 
-                // ── THE LYRICS — lrclib's, synced word by word, the pane
+                // ── THE LYRICS — synced word by word, the pane
                 // the island widens sideways to carry at its right end ──
                 Item {
                     id: lyricsPane
@@ -1181,7 +1406,7 @@ Item {
 
                     // The bass, 0 to 1, for the current line's glow
                     readonly property real beat: {
-                        const levels = audioLevels.levels
+                        const levels = popupAudioLevels.levels || []
                         const count = Math.min(6, levels.length)
                         let sum = 0
                         for (let i = 0; i < count; i++)
@@ -1320,21 +1545,62 @@ Item {
 
                                         TapHandler {
                                             enabled: line.synced && nowPlaying.duration > 0
-                                            onTapped: nowPlaying.seek(line.modelData.time / (nowPlaying.duration / 1000))
+                                            onTapped: nowPlaying.seek(line.modelData.time)
                                         }
                                     }
                                 }
                             }
                         }
 
-                        Text {
+                        ColumnLayout {
                             anchors.centerIn: parent
                             visible: root.lyrics.length === 0
-                            text: root.lyricsState === "loading" ? qsTr("Lyrics")
-                                : qsTr("No lyrics found")
-                            color: root.bar.theme.colors.textTertiary
-                            font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 12
+                            spacing: 8
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: root.lyricsState === "loading" ? qsTr("Finding..")
+                                    : root.lyricsState === "error"
+                                        ? (ControlBus.isOnline ? qsTr("Couldn't reach the lyrics service")
+                                            : qsTr("You're offline"))
+                                        : qsTr("No lyrics found")
+                                color: root.bar.theme.colors.textTertiary
+                                font.family: root.bar.theme.popup.font.family
+                                font.pixelSize: 12
+                            }
+
+                            Rectangle {
+                                visible: root.lyricsState === "error"
+                                Layout.alignment: Qt.AlignHCenter
+                                implicitWidth: lyricRetryLbl.implicitWidth + 22
+                                implicitHeight: 24
+                                radius: 12
+                                color: lyricRetryMouse.containsMouse
+                                    ? Qt.alpha(root.accent, 0.22)
+                                    : Qt.alpha(root.accent, 0.14)
+                                border.width: 1
+                                border.color: Qt.alpha(root.accent, 0.32)
+
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+                                Text {
+                                    id: lyricRetryLbl
+                                    anchors.centerIn: parent
+                                    text: qsTr("Retry")
+                                    color: root.accent
+                                    font.family: root.bar.theme.popup.font.family
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+
+                                MouseArea {
+                                    id: lyricRetryMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.retryLyrics()
+                                }
+                            }
                         }
                     }
                 }

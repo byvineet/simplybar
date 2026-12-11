@@ -24,6 +24,7 @@ $script:SystemFontRegistry = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion
 
 # Official upstream variable-font files. Friendly local filenames avoid PowerShell
 # wildcard parsing of the square brackets in Google's original Material Symbols name.
+$script:MaxFontDownloadBytes = 32MB
 $script:Fonts = @(
     [pscustomobject]@{
         Id = 'gs'
@@ -124,14 +125,21 @@ function Download-FontFile {
 
     $request = [System.Net.HttpWebRequest]::Create($Url)
     $request.Method = 'GET'
-    $request.UserAgent = 'SimplyBar-Font-Installer/1.0'
+    $request.UserAgent = 'SimplyBar-Font-Installer/2.0.0'
     $request.AllowAutoRedirect = $true
     $request.Timeout = 60000
     $request.ReadWriteTimeout = 60000
 
     $response = $request.GetResponse()
     try {
+        $responseUri = [Uri]$response.ResponseUri
+        if ($responseUri.Scheme -ne 'https' -or $responseUri.Host -ne 'raw.githubusercontent.com') {
+            throw 'The font download did not finish at the expected secure host.'
+        }
         $totalBytes = [long]$response.ContentLength
+        if ($totalBytes -gt $script:MaxFontDownloadBytes) {
+            throw 'The font download is larger than the allowed size.'
+        }
         $sourceStream = $response.GetResponseStream()
         $targetStream = [System.IO.File]::Create($Destination)
 
@@ -143,6 +151,9 @@ function Download-FontFile {
             while (($read = $sourceStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
                 $targetStream.Write($buffer, 0, $read)
                 $receivedBytes += $read
+                if ($receivedBytes -gt $script:MaxFontDownloadBytes) {
+                    throw 'The font download exceeded the allowed size.'
+                }
 
                 if ($totalBytes -gt 0) {
                     $percent = [int][Math]::Min(100, [Math]::Floor(($receivedBytes * 100.0) / $totalBytes))
@@ -186,7 +197,6 @@ function Install-Fonts {
     $failedCount = 0
 
     Emit "LOG`tStarting font installation for the current Windows user."
-    Emit "LOG`tSources: Google Fonts and Google Material Design Icons on GitHub."
 
     try {
         foreach ($font in $script:Fonts) {
@@ -209,7 +219,7 @@ function Install-Fonts {
                     Emit ("LOG`tUsing existing font file: {0}" -f $font.FileName)
                 } else {
                     $downloadPath = Join-Path $tempDirectory ($font.Id + '.ttf')
-                    Emit ("FONT`t{0}`tdownloading`tDownloading {1} from its official Google repository." -f $font.Id, $font.Name)
+                    Emit ("FONT`t{0}`tdownloading`tDownloading {1}." -f $font.Id, $font.Name)
                     Download-FontFile -Url $font.Url -Destination $downloadPath -FontId $font.Id
 
                     Emit ("FONT`t{0}`tinstalling`tCopying the font and registering it for the current user." -f $font.Id)

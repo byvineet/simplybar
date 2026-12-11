@@ -1,4 +1,8 @@
 {
   "id": "systray",
-  "version": 1
+  "version": 1,
+  "type": "widget",
+  "title": "System Tray",
+  "description": "Keep system tray icons organized and easy to reach.",
+  "released": "2026-12-11"
 }

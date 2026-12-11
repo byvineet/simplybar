@@ -18,7 +18,7 @@ Open an issue describing the feature, how it fits the existing design, and wheth
 ## Development Setup
 
 1. Clone the repository to `%USERPROFILE%\.config\yasb`.
-2. Install the optional fonts via `fonts\manage-fonts.bat` (downloads from the official Google source repositories).
+2. Install the optional fonts via `fonts\manage-fonts.bat` (downloads the required font files).
 3. YASB watches `%USERPROFILE%\.config\yasb` and hot-reloads QML files on save.
 4. Keep user state in `%LOCALAPPDATA%\YASB\` rather than inside the repository directory.
 5. Never commit personal paths, usernames, credentials, or `.log` / `.ini` runtime files.

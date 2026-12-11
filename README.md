@@ -1,36 +1,57 @@
 # SimplyBar
 
-A clean, modular desktop bar and quick-settings suite for **YASB** on Windows 10/11 — featuring a first-launch setup wizard, an integrated Settings UI, wallpaper-based theming, and interactive widgets.
+SimplyBar is a customizable floating desktop bar for Windows, built for **YASB Reborn**. It brings useful widgets and everyday desktop controls into one compact interface. The bar stays along the edge of the screen, while its popouts and Control Center provide more detail when needed.
 
+<<<<<<< HEAD
 ![SimplyBar Desktop Overview](docs/screenshots/bar-overview.png)
+=======
+**Version 2.0.0**
+>>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
----
+![SimplyBar desktop overview](docs/screenshots/bar-overview.png)
 
-## Features
+## What SimplyBar does
 
-- **Clean Floating Bar & Popouts**: Modular top-bar islands with smooth spring-animated hover cards and click-to-open drawers.
-- **First-Launch Setup Wizard**: Guides new users through bar interactions, hot corners, included widgets, weather city setup, and theme/media accent preferences. Runs only once on initial setup and can be reopened anytime from Settings.
-- **Integrated Settings Window**: 7-page Settings UI (General, Appearance, Widgets, Media, Weather, Behavior, About) accessible from Control Center with persistent storage in `%LOCALAPPDATA%\YASB\user-settings.json`.
-- **Three Appearance Modes**:
-  - **Wallpaper Accent**: Automatically derives an accent palette from your current wallpaper.
-  - **Dark**: Deep neutral dark surfaces with high-contrast text.
-  - **Light**: Crisp light surfaces with dark text.
-- **Hot Corners**:
-  - **Top-left corner**: Scroll mouse wheel to adjust display brightness with an on-screen pill indicator.
-  - **Top-right corner**: Scroll mouse wheel to adjust system volume with an on-screen pill indicator.
+### A bar you can arrange
 
----
+Keep the widgets you use and hide the ones you do not. Place supported widgets in the left, center, or right section of the bar from Settings. The clock, weather, media player, battery, connectivity controls, system tray, and wallpaper gallery each have their own options.
 
-## Showcase
+### Quick settings in one place
 
+<<<<<<< HEAD
 ### Top Bar & Hover Popouts
 ![Top Bar and Popouts](docs/screenshots/top-bar-popout.png)
+=======
+The Control Center brings together Wi-Fi, Bluetooth, volume, brightness, device controls, and useful Windows toggles. It also includes notifications and Focus & Time tools for Pomodoro sessions, countdowns, and a stopwatch.
+
+### Calendar and world clocks
+
+The clock popout includes a monthly calendar, world clocks, public holidays, and personal events. Add or remove your own events, choose the calendar's first day of the week, and show week numbers. Upcoming events and holidays open in separate lists that remain comfortable to use even when they contain many entries.
+
+### Music and media
+
+Control the currently playing media, view its artwork, and use the compact audio visualizer on the bar. The expanded player includes a detailed visualizer and lyrics when they are available. Artwork-based accent colors can be enabled or disabled.
+
+### Weather and wallpapers
+
+Weather provides current conditions, an hourly overview, and a five-day forecast. Choose a city in the Weather widget. Previously saved forecast information can remain visible when the connection is unavailable.
+
+The wallpaper gallery lets you browse and select wallpapers in grid or carousel views. Wallpaper Accent can adapt the interface colors to the current wallpaper; Dark and Light themes are also available.
+
+### Battery and Hot Corners
+
+The battery widget shows charge status and can display configurable low and critical battery warnings. Hot Corners let you assign brightness, volume, or no action to each top corner, and adjust their size and scroll steps.
+
+## Screenshots
+
+### Bar and popouts
+![Bar and popouts](docs/screenshots/top-bar-popout.png)
+>>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
 ### Control Center
-Live Wi-Fi & Bluetooth management (with connected device battery reporting), volume/brightness sliders, quick toggles (Night Light, Theme, Microphone, Do Not Disturb, Snip), Focus & Time (Pomodoro, Countdown Timer, Stopwatch), and grouped notifications.
-<!-- Replace with screenshot of the Control Center panel -->
 ![Control Center](docs/screenshots/control-center.png)
 
+<<<<<<< HEAD
 ### Media Player & Synced Lyrics
 Now-playing island with circular artwork, playback controls, audio visualizer, synced lyrics, and toggleable dynamic artwork accent.
 ![Media Player](docs/screenshots/media-player.png)
@@ -48,18 +69,33 @@ First-launch setup wizard and 7-page Settings interface.
 ![Settings UI](docs/screenshots/settings-ui.png)
 
 ---
+=======
+### Media player
+![Media player](docs/screenshots/media-player.png)
+
+### Weather
+![Weather](docs/screenshots/weather-drawer.png)
+
+### Wallpapers
+![Wallpaper gallery](docs/screenshots/wallpapers-gallery.png)
+
+### Setup and settings
+![Setup wizard](docs/screenshots/onboarding.png)
+![Settings](docs/screenshots/settings-ui.png)
+>>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
 ## Requirements
 
-- **Windows 10 or Windows 11**
-- **YASB Reborn v3.0.0+** (`yasb.exe` / `yasbc.exe`)
-- **Fonts** *(required for the intended appearance)*: `Google Sans` and `Material Symbols Rounded` — installed per-user from the official Google Fonts and Google Material Design Icons repositories via the Welcome Wizard’s **Appearance & Dependencies** page or `fonts\manage-fonts.bat` (font binaries are not bundled).
-- **Matugen** *(optional)*: Used only for **Wallpaper Accent** mode. Download the Windows build from [Matugen Releases](https://github.com/InioX/matugen/releases) and save it as `matugen\matugen.exe`, or make it available on `PATH` (not bundled in the repo).
+- Windows 10 or Windows 11.
+- YASB Reborn v3.0.0 or newer.
+- Google Sans and Material Symbols Rounded fonts for the intended appearance. Install them during setup or later with `fonts\manage-fonts.bat`.
+- Matugen is optional and is only needed for Wallpaper Accent. Dark and Light themes work without it.
 
----
+SimplyBar's included features do not require you to enter API keys. Some online features need an internet connection. Previously saved calendar and weather information may remain available when offline.
 
 ## Installation
 
+<<<<<<< HEAD
 **Recommended: Install through YASB Addons**
 
 1. Open **YASB Addons → Config**.
@@ -85,62 +121,45 @@ You can also install SimplyBar directly from this repository:
 Matugen is optional and only required for Wallpaper Accent mode. Download it manually from [Matugen Releases](https://github.com/InioX/matugen/releases).
 
 You can also install fonts anytime using `fonts\manage-fonts.bat`.
+=======
+### Through YASB Addons
+>>>>>>> 27ba8c0 (Release SimplyBar v2.0.0)
 
----
+1. Open **YASB Addons → Config**.
+2. Find **SimplyBar** and install it.
+3. Follow the first-launch setup wizard.
 
-## Configuration & Personalization
+### Manual installation
 
-Most users do not need to edit any files manually:
+1. Install [YASB Reborn](https://github.com/amnweb/yasb) v3.0.0 or newer.
+2. Back up your existing YASB configuration, if you have one.
+3. Download this repository and place its contents in your YASB configuration folder.
+4. Restart YASB.
+5. Follow the setup wizard and install the recommended fonts.
 
-- Open **Control Center** (click the status pill, hover the right screen edge, or press `Alt+Shift+C`) and click the **Settings** icon.
-- User preferences are stored in `%LOCALAPPDATA%\YASB\user-settings.json`, separate from the installation directory, so updates will not overwrite your settings.
-- Advanced users can customize bar layout, screens, and hotkeys in [`config.yaml`](config.yaml) (see [`config.example.yaml`](config.example.yaml) for the clean default template).
+## Personalize SimplyBar
 
----
+Open the **Control Center** and select **Settings**. Use **Appearance** to choose Wallpaper Accent, Dark, or Light and adjust the bar's look. Open **Widgets** to show or hide supported widgets, change their positions, and adjust their individual options.
 
-## Project Structure
+The Clock settings include world clocks and calendar preferences. Personal events are saved on your device. Battery warning levels and messages, Hot Corner actions, and other widget options can also be adjusted from Settings.
 
-```text
-├── config.yaml                 # Active bar & widget configuration
-├── config.example.yaml         # Clean default configuration template
-├── docs/screenshots/           # Screenshots for documentation
-├── fonts/                      # Shared PowerShell font installer and .bat launcher
-├── layouts/                    # Bar, edge, popout, and drawer layouts
-├── matugen/                    # Wallpaper color extraction binary
-├── themes/                     # Base theme tokens (yasb.qml)
-└── widgets/
-    ├── battery/                # Battery status pill & ring popout
-    ├── bus/                    # ControlBus singleton, Onboarding, and Settings UI
-    ├── clock/                  # Clock pill & calendar drawer
-    ├── controlcenter/          # Edge Quick Settings, focus timers & notifications
-    ├── hotcorners/             # Top-left/top-right scroll wheel zones
-    ├── media/                  # Now-playing island, visualizer, and lyrics
-    ├── statuspill/             # Top-bar Wi-Fi, Bluetooth & volume pill
-    ├── systray/                # System tray widget
-    ├── wallpapers/             # Wallpaper gallery & palette runner
-    └── weather/                # Weather pill, Open-Meteo & forecast drawer
-```
-
----
+For Wallpaper Accent, place a compatible Windows Matugen executable named `matugen.exe` in the `matugen` folder. Matugen is optional and is not included in the SimplyBar download.
 
 ## Troubleshooting
 
-- **Icons appear as text or boxes**: Install `Material Symbols Rounded` using the Welcome Wizard or `fonts\manage-fonts.bat`, then restart YASB. If installation fails, review the font installer log in the Welcome Wizard; the shared PowerShell installer is `fonts\install-fonts.ps1`.
-- **Wallpaper Accent doesn't update**: Ensure your wallpaper folder exists (default `%USERPROFILE%\Pictures\Wallpapers`, configurable in **Settings → Widgets**) and that `matugen\matugen.exe` is present.
-- **Weather shows "Set location"**: Click the Weather widget and use **Change City** to search and select your city, or configure it in **Settings → Weather**.
-- **Check logs**: Run `yasbc log` in a terminal to inspect QML or runtime messages.
+- **Icons look incorrect:** Install the recommended fonts, then restart YASB.
+- **Wallpaper Accent is unavailable:** Check that Matugen is installed in the `matugen` folder. Dark and Light themes do not need it.
+- **Weather has no location:** Open the Weather widget and choose **Change City**.
+- **A widget does not respond:** Restart YASB and check its log for an error message.
 
----
+## Privacy
 
-## Uninstallation
+Widget preferences and personal events are stored on your device. Online features use only the information needed for the feature you choose, such as your selected city or current track details when requesting lyrics. Before sharing screenshots of your desktop, check that they do not reveal network names, connected device names, notifications, or other personal details.
 
-1. Stop YASB: `yasbc stop`
-2. Disable autostart if enabled: `yasbc disable-autostart`
-3. Remove `%USERPROFILE%\.config\yasb` and optionally `%LOCALAPPDATA%\YASB\user-settings.json`.
-4. Optionally run `fonts\manage-fonts.bat` and choose **2. Uninstall fonts**.
+## Release notes
 
----
+- [SimplyBar](CHANGELOG.md)
 
 ## License
 
-Licensed under the [MIT License](LICENSE) — **Vineet**.
+SimplyBar is licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for required third-party notices.

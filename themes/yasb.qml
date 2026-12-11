@@ -5,10 +5,8 @@ import Yasb.Themes
 // Google Sans typography and Material Symbols Rounded (Apache-2.0) icons.
 //
 // FONT INSTALL (one-time, automatic in SimplyBar Welcome Wizard):
-//   • Google Sans — downloaded from the official Google Fonts repository:
-//     https://github.com/google/fonts/tree/main/ofl/googlesans
-//   • Material Symbols Rounded — downloaded from Google's official icon repository:
-//     https://github.com/google/material-design-icons/tree/master/variablefont
+//   • Google Sans for interface typography.
+//   • Material Symbols Rounded for the interface icons.
 //   The installer saves them as GoogleSans.ttf and MaterialSymbolsRounded.ttf
 //   in the current user's Windows Fonts directory. The font family names below
 //   remain Google Sans and Material Symbols Rounded.
@@ -84,8 +82,8 @@ Theme {
         border: colors.border
         radius: 18
         gap: 8
-        // YASBElestia's tempo: quick, flat fades — the big motion belongs to the
-        // popouts and the edge drawer
+        // Small surfaces move quickly and quietly — the big motion belongs
+        // to the popouts and the edge drawer, which share the motion tokens
         openDuration: 180
         closeDuration: 140
 
@@ -93,6 +91,7 @@ Theme {
         font.pixelSize: 13
 
         iconFont.family: "Material Symbols Rounded"
+        iconFont.pixelSize: 16
     }
 
     menu {

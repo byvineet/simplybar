@@ -2,7 +2,7 @@
   "id": "statuspill",
   "type": "widget",
   "title": "Status Pill",
-  "description": "Top-bar live connectivity pill for Wi-Fi, Bluetooth, and volume with hover popout and click-to-toggle Control Center.",
+  "description": "A compact view of Wi-Fi, Bluetooth, and volume with quick access to settings.",
   "version": 1,
   "released": "2026-12-07"
 }

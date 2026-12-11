@@ -16,7 +16,6 @@ import "../bus"
 // It used to open a popup of its own; the control center now grows
 // out of the screen's right edge instead (widgets/premium.controlcenter,
 // in the frame-right bar), and this pill just trips it:
-//   • hover — the bar's shared panel (layouts/Popout.qml, YASBElestia's
 //     spring popout) grows out of the bar under the pill with the
 //     Wi-Fi connection, the Bluetooth status and the volume
 //   • click — toggles the edge control center through ControlBus
@@ -194,15 +193,6 @@ Item {
         if (bluetooth.connected.length > 0)
             return bluetooth.connected.join(", ")
         return qsTr("On · no devices")
-    }
-
-    function bluetoothDeviceName(): string {
-    const devices = bluetooth.devices
-    for (let i = 0; i < devices.length; i++) {
-        if (devices[i].connected)
-            return devices[i].name
-    }
-    return bluetooth.radioOn ? qsTr("No device connected") : qsTr("Bluetooth off")
     }
 
     visible: ControlBus.controlCenterPillEnabled
@@ -568,10 +558,6 @@ Repeater {
                                 height: parent.height
                                 radius: 3
                                 color: speakers.muted ? center.theme.colors.warning : center.settings.accentColor
-
-                                Behavior on width {
-                                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                                }
                             }
                         }
                     }

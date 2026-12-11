@@ -169,31 +169,43 @@ Item {
         })
     }
 
-    // Return the drop index in repeater order, including the dragged icon. Icons run by row or column.
+    // Return the insertion point in model order. For wrapped layouts, compare
+    // row first and then the horizontal midpoint so drops in the second row do
+    // not accidentally jump to the start of the collection.
     function dropIndex(repeater: Repeater, area: Item, x: real, y: real, inColumns: bool): int {
         for (let index = 0; index < repeater.count; ++index) {
             const icon = repeater.itemAt(index)
             if (!icon)
                 continue
-            const point = icon.mapFromItem(area, x, y)
-            const along = inColumns ? point.y : point.x
-            const across = inColumns ? point.x : point.y
-            const length = inColumns ? icon.height : icon.width
-            const thickness = inColumns ? icon.width : icon.height
-
-            const beforeLine = across < 0
-            const onLine = across < thickness
-            if (beforeLine || (onLine && along < length / 2))
-                return index
+            const topLeft = icon.mapToItem(area, 0, 0)
+            const centerX = topLeft.x + icon.width / 2
+            const centerY = topLeft.y + icon.height / 2
+            if (inColumns) {
+                // Flow.TopToBottom is column-major: x chooses a column,
+                // then y chooses the position within that column.
+                if (x < topLeft.x)
+                    return index
+                if (x <= topLeft.x + icon.width && y < centerY)
+                    return index
+            } else {
+                // Grid/Flow.LeftToRight is row-major: compare rows first,
+                // then horizontal position within the same row.
+                if (y < topLeft.y)
+                    return index
+                if (y <= topLeft.y + icon.height && x < centerX)
+                    return index
+            }
         }
         return repeater.count
     }
 
     function dropIcon(drop: var, pinned: bool, repeater: Repeater, area: Item, inColumns: bool) {
-        const iconId = parseInt(drop.getDataAsString(mimeType))
+        const iconId = Number.parseInt(String(drop.getDataAsString(mimeType)), 10)
+        if (!Number.isFinite(iconId))
+            return
         tray.moveIcon(iconId, pinned, dropIndex(repeater, area, drop.x, drop.y, inColumns))
         drop.accept(Qt.MoveAction)
-        // Moving to the other list destroys the dragged delegate before its Drag.onDragFinished runs
+        // Moving to the other list destroys the dragged delegate before its Drag.onDragFinished runs.
         dragging = false
     }
 
@@ -606,6 +618,7 @@ Item {
         readonly property int cell: systray.settings.iconSize + 20
         readonly property int columns: Math.max(1, Math.min(systray.settings.iconsPerRow, iconCount))
         readonly property int rows: Math.max(1, Math.ceil(iconCount / columns))
+        readonly property int maxPopupHeight: Math.max(cell + frame, systray.Screen.desktopAvailableHeight - 72)
         // Wide enough for "No icons" while there are none
         readonly property int gridWidth: iconCount > 0 ? columns * cell : 120
         // Drop area padding on both sides
@@ -614,7 +627,7 @@ Item {
         objectName: "menu"
         title: "Systray"
         width: gridWidth + frame
-        height: rows * cell + frame
+        height: Math.min(rows * cell + frame, maxPopupHeight)
         anchor: toggle
         font: systray.settings.popupFont
         theme: systray.theme
@@ -655,18 +668,35 @@ Item {
                     font: systray.settings.popupSmallFont
                 }
 
-                Grid {
-                    columns: popup.columns
+                Flickable {
+                    id: trayFlickable
+                    anchors.fill: parent
+                    contentWidth: trayGrid.width
+                    contentHeight: trayGrid.height
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    visible: popup.iconCount > 0
 
-                    Repeater {
-                        id: unpinnedRepeater
+                    Grid {
+                        id: trayGrid
+                        columns: popup.columns
+                        width: popup.gridWidth
+                        height: popup.rows * popup.cell
 
-                        model: tray.unpinnedIcons
+                        Repeater {
+                            id: unpinnedRepeater
 
-                        delegate: TrayButton {
-                            dropArea: unpinnedDrop
-                            padding: 10
+                            model: tray.unpinnedIcons
+
+                            delegate: TrayButton {
+                                dropArea: unpinnedDrop
+                                padding: 10
+                            }
                         }
+                    }
+
+                    ScrollBar.vertical: ScrollBar {
+                        policy: trayFlickable.contentHeight > trayFlickable.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                     }
                 }
             }

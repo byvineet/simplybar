@@ -2,7 +2,7 @@
   "id": "hotcorners",
   "type": "widget",
   "title": "Hot corners",
-  "description": "Wheel zones at the top screen edges: scroll the left corner for brightness, the right corner for volume, with a glass pill OSD",
+  "description": "Use screen corners to adjust brightness or volume.",
   "version": 2,
   "released": "2026-12-04"
 }

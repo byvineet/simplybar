@@ -2,8 +2,8 @@
 
 SimplyBar is original work by Vineet, licensed under the MIT License (see
 [LICENSE](LICENSE)). Parts of it are adapted from other MIT-licensed projects,
-and it relies on optional fonts and external services listed here. This file
-keeps the attribution those projects require. Each third-party component keeps
+and it uses optional fonts and tools with their own licenses. This file keeps
+the attribution those projects require. Each third-party component keeps
 its own license; nothing here is relicensed by SimplyBar.
 
 ## Adapted code
@@ -76,19 +76,6 @@ installer — no font binaries are distributed inside this repository.
 - Use in SimplyBar: every icon. SimplyBar's icons are Material Symbols
   ligature names, so this font is the one that matters for correct rendering.
 
-## External services
+## Data attribution
 
-SimplyBar itself does not run a server and does not collect data. These are
-the services its widgets talk to (see the README's privacy section for what
-is sent):
-
-- **Open-Meteo** — weather and city search. <https://open-meteo.com/>
-- **LRCLIB** — synced lyrics for the media widget. <https://lrclib.net/>
-- **GitHub** — optional Matugen download during onboarding.
-  <https://github.com/InioX/matugen>
-- **google.com / github.com font sources** — optional font download during
-  onboarding (see above).
-
-Matugen (by InioX, GPL-2.0 — <https://github.com/InioX/matugen>) is an
-optional external program downloaded from its official releases; it is never
-bundled with SimplyBar.
+Some public-holiday entries may include data provided by OpenWorkdays under the Creative Commons Attribution 4.0 International license. Attribution: OpenWorkdays and the upstream `python-holidays` dataset. See the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
