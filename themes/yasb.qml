@@ -19,11 +19,6 @@ Theme {
     id: premiumTheme
 
     colors {
-        // Follows Windows accent — until the Wallpapers widget's adaptive
-        // sampler (sample-accent.ps1) takes it over at runtime with the
-        // wallpaper's dominant colour. Enable "Automatically pick an accent
-        // color from my background" in Windows Personalization → Colors as
-        // the fallback for grey-only wallpapers.
         accent: system.accent
         success: dark ? "#4ADE80" : "#16A34A"
         warning: dark ? "#FBBF24" : "#D97706"
@@ -62,9 +57,6 @@ Theme {
         background: "transparent"
         border: "transparent"
 
-        // One family everywhere: Google Sans for text, Material Symbols
-        // Rounded for every glyph — the widgets, the drawer, the popouts,
-        // the hover tips and the menus all resolve through these.
         font.family: "Google Sans"
         font.pixelSize: 13
         font.weight: Font.Normal
@@ -75,9 +67,6 @@ Theme {
     }
 
     popup {
-        // Semi-transparent glass shared by menus, hover popouts and drawers.
-        // The bar and native popup windows use the same surface family.
-        // Exact shared glass surface used by the visible bar and Control Center.
         background: Qt.alpha(colors.background, 0.70)
         border: colors.border
         radius: 18

@@ -169,9 +169,6 @@ Item {
         })
     }
 
-    // Return the insertion point in model order. For wrapped layouts, compare
-    // row first and then the horizontal midpoint so drops in the second row do
-    // not accidentally jump to the start of the collection.
     function dropIndex(repeater: Repeater, area: Item, x: real, y: real, inColumns: bool): int {
         for (let index = 0; index < repeater.count; ++index) {
             const icon = repeater.itemAt(index)
@@ -231,11 +228,6 @@ Item {
         hideIcons: systray.settings.hideIcons
         useHook: systray.settings.useHook
 
-        // The app's menu is over: close our popup together with it. This
-        // fires whenever menuOpen turns false — its menu closed, another
-        // window came to the front, or no menu appeared within two seconds —
-        // and in every one of those cases the popup should go, so the close
-        // no longer depends on which window happens to be active.
         onMenuOpenChanged: {
             if (!menuOpen && popup.visible)
                 popup.close()
@@ -276,10 +268,6 @@ Item {
         }
     }
 
-    // Belt and braces for the popup's own window: the moment it stops being
-    // the active window — without a drag running or an app menu showing — it
-    // closes, so it can never linger on screen after the tray interaction
-    // is over.
     Connections {
         target: popup.window
 

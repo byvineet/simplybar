@@ -1,51 +1,15 @@
-# Secrets and local credentials
-.env
-.env.*
-*.env
-!.env.example
-*.token
-*.pem
-*.key
-*.p12
-*.pfx
-*credentials*
-*secrets*
-
-# Local app data, logs, and temporary files
-config.local.yaml
-config.private.yaml
-*.local.yaml
-*.local.json
-local.settings.json
-user-settings.json
+# Local runtime & user-specific files
 *.log
 *.tmp
-*.temp
 *.bak
-*.old
-*.sqlite
-*.sqlite3
-*.db
-logs/
+user-settings.json
 
-# Optional local executables and generated data
-matugen/matugen.exe
-matugen/*.json
-matugen/*.txt
+# Optional third-party executables (not bundled)
+matugen/*.exe
 
-# Build output and caches
-build/
-dist/
-.cache/
-.venv/
-venv/
-node_modules/
-
-# Editors and operating-system files
-.vscode/
-.idea/
+# OS & editor artifacts
 .DS_Store
 Thumbs.db
 desktop.ini
-__pycache__/
-*.py[cod]
+.vscode/
+.idea/

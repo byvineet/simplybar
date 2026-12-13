@@ -10,7 +10,6 @@ import Yasb.Themes
 import "../../layouts"
 import "../bus"
 
-// ─────────────────────────────────────────────────────────────
 // Premium Weather — the bar's glyph-and-temperature pill.
 //
 // Hover grows a COMPACT card out of the bar in the shared popout
@@ -19,7 +18,6 @@ import "../bus"
 // a glance, in the same breath of air every other widget uses.
 // Reads the place saved under locationId "weather" (choose it once
 // in YASB's stock Weather widget, or in the welcome guide).
-// ─────────────────────────────────────────────────────────────
 Item {
     id: root
 
@@ -27,7 +25,6 @@ Item {
     readonly property Theme theme: bar.theme
 
     // The compact popup is a rounded card aligned to the weather island.
-    property real popoutConnectorGap: 9
     property real popoutCornerRadius: bar.theme.popup.radius
 
     // The saved place this widget reads when no custom city is set in ControlBus
@@ -296,9 +293,6 @@ Item {
                     sunset: daily.sunset ? fmtTime(daily.sunset[0]) : "—"
                 }
 
-                // The first point is the actual current reading. Future hourly
-                // points start strictly after the current hour, never an old
-                // midnight slot relabelled as "Now" when the feed is sparse.
                 const hrs = [{
                     temp: customValues.temp,
                     condition: customCondition,
@@ -411,6 +405,11 @@ Item {
         running: ControlBus.weatherEnabled && root.useCustomCity && root.isOnline
         triggeredOnStart: true
         onTriggered: root.fetchCustomWeather()
+    }
+
+    Hotkey {
+        keys: ControlBus.weatherEnabled ? ControlBus.weatherHotkey.trim() : ""
+        onActivated: weatherDrawer.toggle()
     }
 
     Connections {
@@ -533,9 +532,7 @@ Item {
         hideDecimal: true
     }
 
-    // ─────────────────────────────────────────
     // THE BAR PILL — glyph and temperature
-    // ─────────────────────────────────────────
     Rectangle {
         anchors.fill: parent
         radius: 12
@@ -635,9 +632,7 @@ Item {
         }
     }
 
-    // ─────────────────────────────────────────
     // THE POPOUT — the compact card in the bar's shared panel
-    // ─────────────────────────────────────────
     property Component popout: Component {
         ColumnLayout {
             spacing: 6
@@ -654,9 +649,6 @@ Item {
                 font.pixelSize: 12
             }
 
-            // Offline / service error / loading notice when no cached data
-            // is available — a failure carries its own retry, so the panel
-            // is never a dead end
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: weatherErrorRow.implicitHeight + 16
@@ -678,15 +670,24 @@ Item {
                     spacing: 10
 
                     Text {
+                        id: weatherStatusGlyph
                         Layout.preferredWidth: 28
                         Layout.preferredHeight: 28
-                        text: root.isOfflineState ? "cloud_off" : (root.isServiceErrorState ? "error_outline" : "cloud")
+                        text: root.isOfflineState ? "cloud_off" : (root.isServiceErrorState ? "error_outline" : "progress_activity")
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         color: root.isOfflineState ? root.theme.colors.warning
-                            : (root.isServiceErrorState ? root.theme.colors.critical : root.secondaryColor)
+                            : (root.isServiceErrorState ? root.theme.colors.critical : root.theme.colors.accent)
                         font.family: root.theme.popup.iconFont.family
                         font.pixelSize: 22
+                        RotationAnimation on rotation {
+                            running: !root.isOfflineState && !root.isServiceErrorState && root.effectiveHasLocation && !root.effectiveReady
+                            from: 0
+                            to: 360
+                            duration: 900
+                            loops: Animation.Infinite
+                            onStopped: weatherStatusGlyph.rotation = 0
+                        }
                     }
 
                     ColumnLayout {
@@ -817,10 +818,8 @@ Item {
         }
     }
 
-    // ─────────────────────────────────────────
     // HORIZONTAL WEATHER DRAWER — compact Caelestia-style overview
-    // ─────────────────────────────────────────
-    YasbIslandDrawer {
+    IslandDrawer {
         id: weatherDrawer
 
         bar: root.bar
@@ -947,6 +946,8 @@ Item {
                             drawerBody.editingCity = !drawerBody.editingCity
                             drawerBody.cityError = ""
                             drawerBody.cityResults = []
+                            if (drawerBody.editingCity)
+                                Qt.callLater(() => inlineCityInput.forceActiveFocus())
                         }
                     }
                 }
@@ -954,9 +955,65 @@ Item {
 
             // Inline city search panel
             Rectangle {
-                visible: drawerBody.editingCity
+                id: citySearchPanel
+                property real expandProgress: 0
+                property real contentOpacity: 0
+
+                states: State {
+                    name: "open"
+                    when: drawerBody.editingCity
+                    PropertyChanges {
+                        target: citySearchPanel
+                        expandProgress: 1
+                        contentOpacity: 1
+                    }
+                }
+                transitions: [
+                    Transition {
+                        from: ""; to: "open"
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: citySearchPanel
+                                property: "expandProgress"
+                                duration: ControlBus.motionSpatialDuration
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: ControlBus.motionSpatialCurve
+                            }
+                            NumberAnimation {
+                                target: citySearchPanel
+                                property: "contentOpacity"
+                                duration: ControlBus.motionFadeDuration
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: ControlBus.motionFadeInCurve
+                            }
+                        }
+                    },
+                    Transition {
+                        from: "open"; to: ""
+                        ParallelAnimation {
+                            NumberAnimation {
+                                target: citySearchPanel
+                                property: "expandProgress"
+                                duration: Math.round(ControlBus.motionSpatialDuration * ControlBus.motionExitScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: ControlBus.motionFadeOutCurve
+                            }
+                            NumberAnimation {
+                                target: citySearchPanel
+                                property: "contentOpacity"
+                                duration: Math.round(ControlBus.motionFadeDuration * ControlBus.motionExitScale)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: ControlBus.motionFadeOutCurve
+                            }
+                        }
+                    }
+                ]
+
+                visible: expandProgress > 0.005
+                clip: true
                 Layout.fillWidth: true
-                implicitHeight: citySearchCol.implicitHeight + 18
+                Layout.preferredHeight: Math.round((citySearchCol.implicitHeight + 18) * expandProgress)
+                opacity: contentOpacity
                 radius: 12
                 color: root.cardColor
                 border.width: 1
@@ -964,9 +1021,12 @@ Item {
 
                 ColumnLayout {
                     id: citySearchCol
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     anchors.margins: 9
                     spacing: 6
+                    transform: Translate { y: Math.round((1 - citySearchPanel.contentOpacity) * -6) }
 
                     RowLayout {
                         Layout.fillWidth: true

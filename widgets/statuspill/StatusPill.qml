@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
@@ -10,26 +9,11 @@ import Yasb.Common
 import Yasb.Themes
 import "../bus"
 
-// ─────────────────────────────────────────────────────────────
-// Control Center pill — the top bar's live connectivity strip.
-//
-// It used to open a popup of its own; the control center now grows
-// out of the screen's right edge instead (widgets/premium.controlcenter,
-// in the frame-right bar), and this pill just trips it:
-//     spring popout) grows out of the bar under the pill with the
-//     Wi-Fi connection, the Bluetooth status and the volume
-//   • click — toggles the edge control center through ControlBus
-//
-// The three glyphs stay live: the network icon follows the primary
-// connection and its warnings, the Bluetooth icon greys out with the
-// radio and carries an accent dot while a device is connected, and the
-// volume icon follows the level and mute state.
-// ─────────────────────────────────────────────────────────────
+// StatusPill — Live Wi-Fi, Bluetooth & Volume Bar Strip
 Item {
     id: center
 
     required property BarBase bar
-    property real popoutConnectorGap: 9
     property real popoutCornerRadius: bar.theme.popup.radius
     readonly property Theme theme: bar.theme
 
@@ -153,7 +137,7 @@ Item {
         }
         if (primary.kind !== "none")
             return primary.connectivity === "internet" ? icons.ethernet : icons.ethernetError
-        if (ControlBus.wifiPendingState === 1)
+        if (ControlBus.wifiPendingState === 1 || wifi.enabled)
             return icons.wifi
         return icons.networkOffline
     }
@@ -203,21 +187,17 @@ Item {
     Accessible.name: qsTr("Control center")
     Accessible.onPressAction: ControlBus.toggle(center.Screen.name)
 
-    NetworkConnections { id: network }
-    WifiNetworks {
-        id: wifi
-        onEnabledChanged: ControlBus.clearWifiPendingIfMatched(enabled)
-    }
-    BluetoothMonitor {
-        id: bluetooth
-        watching: true
-        onRadioOnChanged: ControlBus.clearBtPendingIfMatched(radioOn)
-    }
-    AudioOutput { id: speakers }
+    NetworkConnections { id: fallbackNetwork }
+    WifiNetworks { id: fallbackWifi; watching: ControlBus.sharedWifi === null }
+    BluetoothMonitor { id: fallbackBt; watching: ControlBus.sharedBluetooth === null }
+    AudioOutput { id: fallbackSpeakers }
 
-    // ─────────────────────────────────────────
+    readonly property var network: ControlBus.sharedNetwork ?? fallbackNetwork
+    readonly property var wifi: ControlBus.sharedWifi ?? fallbackWifi
+    readonly property var bluetooth: ControlBus.sharedBluetooth ?? fallbackBt
+    readonly property var speakers: ControlBus.sharedSpeakers ?? fallbackSpeakers
+
     // THE PILL — live network, Bluetooth and volume glyphs
-    // ─────────────────────────────────────────
     Rectangle {
         anchors.fill: parent
         radius: center.settings.tileRadius
@@ -243,7 +223,8 @@ Item {
 
                 readonly property bool connected: ControlBus.wifiPendingState !== 0
                     && ((network.primary.kind !== "none" && network.primary.connectivity === "internet")
-                        || ControlBus.wifiPendingState === 1)
+                        || ControlBus.wifiPendingState === 1
+                        || wifi.enabled)
                 readonly property bool hasWarning: ControlBus.wifiPendingState === -1
                     && network.primary.kind !== "none" && network.primary.connectivity !== "internet"
 
@@ -264,10 +245,10 @@ Item {
                 font.pixelSize: center.settings.iconSize
 
                 Behavior on color {
-                    ColorAnimation { duration: 150 }
+                    ColorAnimation { duration: 60 }
                 }
                 Behavior on opacity {
-                    NumberAnimation { duration: 150 }
+                    NumberAnimation { duration: 60 }
                 }
             }
 
@@ -301,10 +282,10 @@ Item {
                     font.pixelSize: center.settings.iconSize
 
                     Behavior on color {
-                        ColorAnimation { duration: 150 }
+                        ColorAnimation { duration: 60 }
                     }
                     Behavior on opacity {
-                        NumberAnimation { duration: 150 }
+                        NumberAnimation { duration: 60 }
                     }
                 }
             }
@@ -345,11 +326,9 @@ Item {
         }
     }
 
-    // ─────────────────────────────────────────
     // THE HOVER POPOUT — the bar's shared panel (layouts/Popout.qml) grows
     // out of the bar under the pill, with the spring squash-and-stretch,
     // and holds the live Wi-Fi connection, Bluetooth status and volume
-    // ─────────────────────────────────────────
     property Component popout: Component {
         Item {
             implicitWidth: 220

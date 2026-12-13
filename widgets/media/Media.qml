@@ -10,7 +10,6 @@ import Yasb.Common
 import Yasb.Themes
 import "../bus"
 
-// ─────────────────────────────────────────────────────────────
 // Premium Media — the bar's compact now-playing island.
 //
 // On hover the WIDGET stretches a little (the track's name gets
@@ -19,21 +18,16 @@ import "../bus"
 // controls and horizontal spectrum bars. The LYRICS pill widens the island
 // sideways with the same spring, and the synced words fill in
 // dashboard media tab carried over whole. A click plays or pauses.
-// ─────────────────────────────────────────────────────────────
 Item {
     id: root
 
     required property BarBase bar
 
     // Shared popout shape and its artwork-backed surface.
-    property real popoutConnectorGap: 10
     property real popoutCornerRadius: bar.theme.popup.radius
     property real popoutPadding: 0
     readonly property url popoutBackdropSource: nowPlaying.thumbnail || ""
 
-    // Bar widgets are measured from their root implicit size. Without these
-    // dimensions the centred RowLayout has no footprint, so the widget can
-    // silently collapse to zero width/height and disappear from the bar.
     readonly property bool hasTrack: ControlBus.mediaEnabled && nowPlaying.available && (nowPlaying.title || "").trim().length > 0
     visible: hasTrack
     implicitWidth: hasTrack ? Math.max(148, Math.min(292, barRow.implicitWidth + 18)) : 0
@@ -106,9 +100,7 @@ Item {
             fetchLyrics()
     }
 
-    // ─────────────────────────────────────────
     // LYRICS — the pane that widens the island
-    // ─────────────────────────────────────────
 
     // The lyrics pane's width, eased in and out to widen the whole
     // island with it, dynamic-island style
@@ -142,11 +134,6 @@ Item {
     property var activeLyricsRequest: null
     // loading, ready, error or none
     property string lyricsState: "none"
-    // Where the track is, on a clock of its own: it runs from the last
-    // anchor while playing and only takes Windows' position again when
-    // that differs by more than resyncThreshold seconds (a seek, a new
-    // track), because the position Windows reports often lags a little
-    // and would make the lyrics step back
     property real playhead: 0
     property real anchorPosition: 0
     property real anchorTime: 0
@@ -162,9 +149,6 @@ Item {
         playhead = anchorPosition
     }
 
-    // Seconds the lyrics wait behind the track; synced lyrics mark when a
-    // line starts, so a little delay keeps the fill on the voice instead
-    // of ahead of it
     readonly property real lyricsDelay: ControlBus.mediaLyricsOffsetMs / 1000
     readonly property real lyricTime: playhead - lyricsDelay
 
@@ -180,9 +164,6 @@ Item {
         return found
     }
 
-    // Synced lyrics: [mm:ss.xx] starts a line; enhanced ones also carry
-    // <mm:ss.xx> before words, kept as marks with the character they
-    // start at, so those lines fill word by word on time
     function parseLrc(text: string): var {
         const lines = []
         const lineTag = /\[(\d+):(\d{1,2})(?:\.(\d{1,3}))?\]/g
@@ -230,9 +211,6 @@ Item {
         return lines.sort((a, b) => a.time - b.time)
     }
 
-    // Character timing used by the synced karaoke line. Keep this helper
-    // alongside parseLrc: the lyric Text delegates depend on all three
-    // rendering helpers below.
     property real charSeconds: 0.11
 
     function sungChars(index: int, at: real): real {
@@ -793,7 +771,7 @@ component CircularArtwork: Item {
         onTriggered: root.playhead = root.estimate()
     }
 
-    // ── Scroll the island to change the system volume ──
+    // Scroll the island to change the system volume
     // Shares the step size and scroll direction of the hot corners
     AudioOutput { id: speakers }
 
@@ -828,10 +806,14 @@ component CircularArtwork: Item {
         id: barMouse
         anchors.fill: parent
         hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: function(mouse) {
-            if (root.hasTrack)
+            if (mouse.button === Qt.LeftButton) {
+                if (root.popoutPanel)
+                    root.popoutPanel.togglePin(root)
+            } else if (root.hasTrack) {
                 nowPlaying.playPause()
+            }
         }
         onWheel: function(wheel) {
             root.scrollVolume(wheel.angleDelta.y)
@@ -983,11 +965,9 @@ component CircularArtwork: Item {
         }
     }
 
-    // ─────────────────────────────────────────
     // THE PLAYER POPUP — one shared glass surface. The circular
     // cover, controls and spectrum bars sit directly on it; lyrics
     // widen the same surface without creating a second card.
-    // ─────────────────────────────────────────
     property Component popout: Component {
         Item {
             id: island
@@ -1000,9 +980,6 @@ component CircularArtwork: Item {
                 root.anchor(nowPlaying.position)
             }
 
-            // The shared Popout window paints the only card surface. The album
-            // art supplied through popoutBackdropSource is blurred behind it;
-            // there is no inset card or second border.
             
 Item {
     id: artworkBackdrop
@@ -1059,7 +1036,7 @@ Item {
     }
 }
 
-            // ── THE VISUALIZER — horizontal music levels behind the controls ──
+            // THE VISUALIZER — horizontal music levels behind the controls
             Item {
                 id: visualizer
 
@@ -1095,7 +1072,7 @@ Item {
 
             }
 
-            // ── THE CONTENTS — the cover at the left, the track at the
+            // THE CONTENTS — the cover at the left, the track at the
             // right, the lyrics pane widening the island when it opens ──
             RowLayout {
                 anchors.fill: parent
@@ -1317,9 +1294,6 @@ Item {
                             id: lyricsButton
                             visible: ControlBus.mediaShowLyrics
 
-                            // Keep the pill clickable while expanded, even if a track swap
-                            // temporarily moves the state back to loading/empty; a fetch
-                            // error keeps it clickable so the press retries it.
                             readonly property bool usable: root.lyricsState === "ready"
                                 || root.lyricsState === "loading"
                                 || root.lyricsState === "error"
@@ -1349,17 +1323,28 @@ Item {
                                 spacing: 6
 
                                 Text {
+                                    id: lyricsPillGlyph
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "lyrics"
+                                    text: root.lyricsState === "loading" ? "progress_activity" : "lyrics"
                                     textFormat: Text.PlainText
-                                    color: root.lyricsExpanded ? root.accent : root.bar.theme.colors.textSecondary
+                                    color: root.lyricsExpanded || root.lyricsState === "loading"
+                                        ? root.accent
+                                        : root.bar.theme.colors.textSecondary
                                     font.family: root.bar.theme.popup.iconFont.family
                                     font.pixelSize: 13
+                                    RotationAnimation on rotation {
+                                        running: root.lyricsState === "loading"
+                                        from: 0
+                                        to: 360
+                                        duration: 850
+                                        loops: Animation.Infinite
+                                        onStopped: lyricsPillGlyph.rotation = 0
+                                    }
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: root.lyricsState === "loading" ? qsTr("Finding..") : qsTr("Lyrics")
+                                    text: qsTr("Lyrics")
                                     textFormat: Text.PlainText
                                     color: root.lyricsExpanded ? root.accent : root.bar.theme.colors.textSecondary
                                     font.family: root.bar.theme.popup.font.family
@@ -1394,7 +1379,7 @@ Item {
                     }
                 }
 
-                // ── THE LYRICS — synced word by word, the pane
+                // THE LYRICS — synced word by word, the pane
                 // the island widens sideways to carry at its right end ──
                 Item {
                     id: lyricsPane

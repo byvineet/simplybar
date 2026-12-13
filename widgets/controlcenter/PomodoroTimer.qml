@@ -1,6 +1,5 @@
 pragma Singleton
-// FrameUtilities (itself from the amnweb.pomodoro addon, MIT). YASB keeps
-// singletons until it restarts, so the timer survives the bar reloading.
+// YASB keeps singletons alive until restart, so timer state survives bar reloads.
 
 import QtCore as Core
 import QtQuick

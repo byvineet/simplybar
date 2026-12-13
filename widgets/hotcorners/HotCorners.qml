@@ -10,14 +10,6 @@ import Yasb.Common
 import Yasb.Themes
 import "../bus"
 
-// Hot corners — thin wheel zones at the very top-left and top-right edges of
-// the bar's screen. Each corner can independently adjust brightness, volume,
-// or be disabled. Changes confirm with a small glass pill OSD beside the
-// active corner, using the bar's motion language: 240ms
-// OutCubic in, 180ms InCubic out, scale 0.98 -> 1 locked to opacity.
-//
-// The widget itself is zero-footprint on the bar (like Wallpapers with
-// showInBar: false) — it only contributes the two zones and the OSD window.
 Item {
     id: root
 
@@ -29,10 +21,6 @@ Item {
 
         // Master switch — set false and the zones disappear
         property bool enabled: ControlBus.hotCornersEnabled
-        // Zone size in pixels. A slim strip AT the very top edge, in the corner:
-        // 10 wide matches the islands' outer gutter, 12 tall stays above the
-        // icons (they start ~10px in), so the zone never covers anything you
-        // would click — and never eats a click meant for the bar or a popup.
         property int cornerWidth: ControlBus.hotCornersWidth
         property int cornerHeight: ControlBus.hotCornersHeight
         property string leftAction: ControlBus.hotCornersLeftAction
@@ -60,11 +48,11 @@ Item {
 
     readonly property Settings settings: Settings { theme: root.theme }
 
-    // ── Live sources — the same providers the Control Center uses ──
+    // Live sources — the same providers the Control Center uses
     AudioOutput { id: speakers }
     DisplayBrightness { id: screenBrightness; window: root.Window.window }
 
-    // ── State ──
+    // State
     property string osdRole: ""      // "brightness" | "volume"
     property string osdCorner: "left"
     property real osdProgress: 0    // 0 hidden -> 1 shown, animated per motion rules
@@ -140,7 +128,7 @@ Item {
         onTriggered: hideAnim.restart()
     }
 
-    // ── The wheel zones ──────────────────────────────────────
+    // The wheel zones
     component HotZone: Window {
         id: zone
 
@@ -163,9 +151,6 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            // Wheel-only: with acceptedButtons NoButton the strip never eats
-            // a click — keep it in the empty corner so nothing clickable
-            // sits underneath it anyway.
             acceptedButtons: Qt.NoButton
             onWheel: (wheel) => root.handle(zone.action, wheel.angleDelta.y, zone.role)
         }
@@ -174,7 +159,7 @@ Item {
     HotZone { role: "left"; action: root.settings.leftAction }
     HotZone { role: "right"; action: root.settings.rightAction }
 
-    // ── The confirming pill ───────────────────────────────────
+    // The confirming pill
     Window {
         id: osdWindow
 

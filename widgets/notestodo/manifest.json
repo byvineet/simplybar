@@ -1,0 +1,8 @@
+{
+  "id": "notestodo",
+  "type": "widget",
+  "title": "Notes & Todo",
+  "description": "Left-edge slide-out panel with persistent Notes and Todo tabs, priorities, pinning, and inline editing.",
+  "version": 1,
+  "released": "2026-12-13"
+}

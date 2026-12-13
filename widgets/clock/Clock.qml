@@ -13,9 +13,7 @@ import "../bus"
 Item {
     id: root
 
-    // ─────────────────────────────────────────
     // SETTINGS
-    // ─────────────────────────────────────────
     component Settings: QtObject {
         required property Theme theme
 
@@ -35,7 +33,7 @@ Item {
         property int firstDayOfWeek: ControlBus.calendarFirstDayOfWeek
 
         // Optional global hotkey (e.g. "alt+shift+c")
-        property string hotkey: ""
+        property string hotkey: ControlBus.clockHotkey
 
         property color accentColor: theme.colors.accent
         property color todayTextColor: theme.colors.textOnAccent
@@ -118,9 +116,6 @@ Item {
     property bool holidayFetchFailed: false
     readonly property bool calendarSyncFailed: holidayFetchFailed
     readonly property var selectedDayEvents: eventsForDate(selectedKey)
-    // Keep these lists as explicit snapshots. They are rebuilt together with
-    // the calendar whenever any event source changes, so async feed results
-    // also refresh an already-open Upcoming / Holidays viewport.
     property var upcomingEventRows: []
     property var monthHolidayRows: []
     // Public-holiday loading and error state.
@@ -164,9 +159,6 @@ Item {
 
     readonly property string monthYearText: {
         const loc = settings.locale.length > 0 ? Qt.locale(settings.locale) : Qt.locale()
-        // Qt Quick's Locale API follows JavaScript Date indexing (0–11),
-        // unlike the lower-level QLocale C++ API. Passing viewMonth + 1
-        // shifted the title one month ahead of the grid and holiday list.
         return `${loc.standaloneMonthName(viewMonth, Locale.LongFormat)} ${viewYear}`
     }
 
@@ -241,7 +233,6 @@ Item {
     }
 
     // The shared popout panel (layouts/Popout.qml) on the bar
-    property real popoutConnectorGap: 9
     property real popoutCornerRadius: theme.popup.radius
     readonly property var popoutPanel: bar.popout ?? null
     readonly property bool popoutPinned: popoutPanel?.pinnedWidget === root
@@ -269,9 +260,6 @@ Item {
         return `${y}-${mm}-${dd}`
     }
 
-    // Keep the displayed month in JavaScript's 0–11 convention everywhere.
-    // Normalizing here prevents month rollover from drifting between the
-    // header, grid, and holiday list when callers pass a boundary month.
     function setDisplayedMonth(year, monthIndex) {
         const normalized = new Date(Number(year), Number(monthIndex), 1)
         viewYear = normalized.getFullYear()
@@ -390,13 +378,11 @@ Item {
         }
     }
 
-    // Merge all sources once using normalized date + title as the display
-    // identity. This removes cross-feed duplicates while preserving distinct
-    // same-title meetings from one calendar source.
     function allCalendarEvents() {
         const sources = [
             ControlBus.calendarEvents || [],
-            ControlBus.calendarShowPublicHolidays ? (publicHolidayEvents || []) : []
+            ControlBus.calendarShowPublicHolidays ? (publicHolidayEvents || []) : [],
+            ControlBus.notesTodoSyncCalendar ? (ControlBus.syncedTodoEvents || []) : []
         ]
         const rows = []
         const seenIdentities = ({})
@@ -676,10 +662,6 @@ Item {
         holidayRequestLastYear = 0
     }
 
-    // If the user navigates outside the years covered by an in-flight request,
-    // remember the latest requested year and fetch it as soon as this request
-    // settles. This prevents a quick calendar navigation from leaving a blank
-    // year simply because the previous network request was still running.
     function loadQueuedHolidayRequest() {
         if (holidayFeedLoading || holidayQueuedYear <= 0)
             return
@@ -1244,9 +1226,6 @@ Item {
         let exdates = []
 
         function commit() {
-            // Holiday feeds can emit separate VEVENTs for moved, edited or
-            // cancelled instances of a recurring series. Keep those until the
-            // master event is parsed so the original occurrence can be removed.
             if (recurrenceId) {
                 recurrenceOverrides.push({
                     uid: uid,
@@ -1336,9 +1315,6 @@ Item {
                 }
             }
         }
-        // Remove each master-series occurrence replaced by an exception. A
-        // cancelled override leaves a gap; a moved or edited override adds its
-        // replacement at the new date with the override's metadata.
         const replacedOccurrences = Object.create(null)
         for (let i = 0; i < recurrenceOverrides.length; i++) {
             const override = recurrenceOverrides[i]
@@ -1418,9 +1394,6 @@ Item {
         }
         weekdayHeaders = headers
 
-        // Refresh event snapshots before rendering date cells and dropdowns.
-        // Async feed results can arrive after a list has already been opened, so
-        // resize its viewport as well as replacing its model.
         upcomingEventRows = buildUpcomingEvents()
         monthHolidayRows = buildMonthHolidayRows()
         updateUpcomingListHeight()
@@ -1510,9 +1483,6 @@ Item {
         copiedTimer.restart()
     }
 
-    // Click / hotkey: grow the full calendar out of the bar under the
-    // clock's island (layouts/YasbIslandDrawer.qml) — hover keeps the compact
-    // date card in the shared popout panel
     function collapseCalendarDetails() {
         eventPaneOpen = false
         eventFormOpen = false
@@ -1552,13 +1522,11 @@ Item {
     }
 
     Hotkey {
-        keys: root.settings.hotkey
+        keys: ControlBus.clockEnabled ? ControlBus.clockHotkey.trim() : ""
         onActivated: root.togglePopup()
     }
 
-    // ─────────────────────────────────────────
     // BAR TRIGGER PILL (28px height, 10px radius)
-    // ─────────────────────────────────────────
     Rectangle {
         id: barPill
         anchors.verticalCenter: parent.verticalCenter
@@ -1681,11 +1649,9 @@ Item {
         }
     }
 
-    // ─────────────────────────────────────────
     // THE POPOUTS — the bar's shared panel (layouts/Popout.qml), like
     // every other widget: the hover panel carries the compact date,
     // the click-pinned full panel carries the calendar.
-    // ─────────────────────────────────────────
     property Component popout: Component {
         Item {
             id: clockHoverPopout
@@ -1776,10 +1742,7 @@ Item {
         }
     }
 
-    // The full calendar a click grows out of the bar, straight under the
-    // clock's island (layouts/YasbIslandDrawer.qml): the same contents the
-    // pinned panel used to carry, with the drawer's curves and spring
-    YasbIslandDrawer {
+    IslandDrawer {
         id: calendarDrawer
 
         // Also collapse the selected-day details when the drawer closes from
@@ -1809,7 +1772,7 @@ Item {
                 Layout.maximumWidth: root.calendarGridWidth
                 spacing: 10
 
-            // ── HERO CLOCK HEADER ──────────────────────────
+            // HERO CLOCK HEADER
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -1938,7 +1901,7 @@ Item {
                 }
             }
 
-            // ── MONTH HEADER + NAVIGATION ─────────────────
+            // MONTH HEADER + NAVIGATION
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -1978,7 +1941,7 @@ Item {
                 }
             }
 
-            // ── WEEKDAY HEADERS ───────────────────────────
+            // WEEKDAY HEADERS
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: root.calendarGridWidth
@@ -2016,7 +1979,7 @@ Item {
                 }
             }
 
-            // ── THE MONTH GRID ─────────────────────────────
+            // THE MONTH GRID
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: root.calendarGridWidth
@@ -2119,7 +2082,7 @@ Item {
                 }
             }
 
-            // ── WORLD CLOCKS ──────────────────────────────
+            // WORLD CLOCKS
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1

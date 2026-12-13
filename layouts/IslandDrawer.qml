@@ -1,16 +1,8 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Shapes
 import Yasb.Bar
 import "../widgets/bus"
 
-// The project-local rounded glass drawer that grows from a bar/screen edge. Anchored top-bar drawers
-// can draw two fine border stems to align the card with their source widget. Contents slide
-// out with the existing spring animation. Used by bundled widgets as `YasbIslandDrawer { bar: ...; SomeItem {} }`.
-// Hover-opened drawers (open(false)) leave the focus with the app in front and close once neither the panel nor
-// `keepOpen` holds them; pinned ones (open(true)) take the focus and close on Escape or a click elsewhere.
-// `edge` follows the bar's edge unless set to another one, which hangs the panel off that edge of the bar's screen
-// instead — the weather grows out of the screen's left edge while its island sits in the top bar.
 Window {
     id: drawer
 
@@ -20,15 +12,9 @@ Window {
     property string edge: bar.edge
     // Where the panel sits along the bar: center, start (top or left) or end (bottom or right)
     property string align: "center"
-    // A widget the panel centers under along the bar instead of the align
-    // property — the calendar straight under the clock's island, the player
-    // under the media island — so the panel grows down out of its own widget
     property Item anchorItem: null
     // Space between the panel and the bar's end when aligned to start or end, in pixels
     property real endMargin: 40
-    // `fillet` is kept as the along-edge inset for compatibility. The panel
-    // itself is a rounded rectangle; anchored top-edge drawers get two thin
-    // border stems instead of the old large curved cut-in silhouette.
     property real fillet: 14
     property real cornerRadius: bar.theme.popup.radius
     property real connectorGap: 10
@@ -157,27 +143,6 @@ Window {
         default:
             return `${across} ${along}`
         }
-    }
-
-    // Rounded rectangle outline. When anchored to a top-bar widget, draw
-    // two short border stems to connect the drawer's top border to the widget.
-    function outline(): string {
-        const d = shownDepth, s = fillet, l = length, top = topConnectorGap
-        if (d <= top || l <= 0)
-            return ""
-        const c = Math.min(cornerRadius, l / 2, (d - top) / 2)
-        return [
-            `M ${point(s + c, top)}`,
-            `L ${point(s + l - c, top)}`,
-            `C ${point(s + l - c * 0.45, top)} ${point(s + l, top + c * 0.45)} ${point(s + l, top + c)}`,
-            `L ${point(s + l, d - c)}`,
-            `C ${point(s + l, d - c * 0.45)} ${point(s + l - c * 0.45, d)} ${point(s + l - c, d)}`,
-            `L ${point(s + c, d)}`,
-            `C ${point(s + c * 0.45, d)} ${point(s, d - c * 0.45)} ${point(s, d - c)}`,
-            `L ${point(s, top + c)}`,
-            `C ${point(s, top + c * 0.45)} ${point(s + c * 0.45, top)} ${point(s + c, top)}`,
-            "Z"
-        ].join(" ")
     }
 
     function connectorOutline(): string {
@@ -328,7 +293,7 @@ Window {
         ShapePath {
             fillColor: "transparent"
             strokeColor: drawer.panelBorderColor
-            strokeWidth: 1
+            strokeWidth: 2
             capStyle: ShapePath.RoundCap
             PathSvg { path: drawer.connectorOutline() }
         }
@@ -356,11 +321,17 @@ Window {
         Item {
             id: holder
 
-            x: drawer.edge === "left" ? parent.width - drawer.padding - width : drawer.padding
-            y: drawer.edge === "top" ? parent.height - drawer.padding - height : drawer.padding
+            readonly property real slideOffset: (1 - drawer.contentsShown) * 10
+            x: (drawer.edge === "left" ? parent.width - drawer.padding - width - slideOffset
+                : drawer.edge === "right" ? drawer.padding + slideOffset
+                : drawer.padding)
+            y: (drawer.edge === "top" ? parent.height - drawer.padding - height - slideOffset
+                : drawer.edge === "bottom" ? drawer.padding + slideOffset
+                : drawer.padding)
             width: drawer.vertical ? drawer.contentAcross : drawer.contentAlong
             height: drawer.vertical ? drawer.contentAlong : drawer.contentAcross
             opacity: drawer.contentsShown
+            scale: 0.97 + 0.03 * drawer.contentsShown
 
             Keys.onEscapePressed: drawer.close()
         }

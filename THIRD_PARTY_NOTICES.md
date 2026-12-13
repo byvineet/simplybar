@@ -17,7 +17,7 @@ The following SimplyBar files contain adapted code from YASBElestia:
 | SimplyBar file                            | Original file                              |
 | ----------------------------------------- | ------------------------------------------ |
 | `layouts/Popout.qml`                      | `layouts/Popout.qml`                       |
-| `layouts/YasbIslandDrawer.qml`            | `layouts/FrameDrawer.qml`                  |
+| `layouts/IslandDrawer.qml`            | `layouts/FrameDrawer.qml`                  |
 | `widgets/controlcenter/PomodoroTimer.qml` | `widgets/FrameUtilities/PomodoroTimer.qml` |
 
 The applicable MIT license notice must be retained when redistributing these adapted portions.

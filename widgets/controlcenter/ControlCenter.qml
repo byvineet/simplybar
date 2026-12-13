@@ -12,14 +12,12 @@ import Yasb.Themes
 import "../../layouts"
 import "../bus"
 
-// ─────────────────────────────────────────────────────────────────────
 // Minimal Quick Settings Control Center.
 //
 // A compact, high-contrast floating panel for Wi-Fi, Bluetooth, Volume,
 // Brightness, Night Light, Theme, Microphone, Do Not Disturb and notifications.
 // Network and Bluetooth device management remain in-panel custom pages.
 // The panel uses the shared theme accent and stays above other windows.
-// ─────────────────────────────────────────────────────────────────────
 Item {
     id: center
 
@@ -107,16 +105,12 @@ Item {
         iconFont.variableAxes: theme.bar.iconFont.variableAxes
 
         // Hotkey that opens the panel, such as "alt+shift+c"
-        property string hotkey: "alt+shift+c"
+        property string hotkey: ControlBus.controlCenterHotkey
         // "priority" or "alarms"
-        property string dndMode: "priority"
+        property string dndMode: ControlBus.controlCenterDndMode
         // Source picker button at the end of brightness and volume sliders
-        property bool sourceSelector: true
+        property bool sourceSelector: ControlBus.controlCenterSourceSelector
 
-        // Where the panel starts below the top of the screen — the top
-        // bar's thickness plus a breath of air, so the sidebar covers
-        // the full height of the screen below the bar
-        // Start just below the 38px top bar with a small visual gap.
         property int sidebarTopClearance: 48
         // Tight, consistent inset around the compact panel.
         property int sidebarPadding: 8
@@ -208,7 +202,7 @@ Item {
         }
 
         // Narrow enough to leave the desktop visible, wide enough for readable labels.
-        property int popupWidth: 350
+        property int popupWidth: ControlBus.controlCenterWidth
         property color popupColor: barSurfaceColor
         property color popupBorderColor: theme.colors.border
         property color popupTextColor: theme.colors.text
@@ -292,14 +286,8 @@ Item {
         property int menuOpenDuration: theme.menu.openDuration
     }
 
-    component Glyph: Text {
-        textFormat: Text.PlainText
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        color: center.settings.popupTextColor
-        font.family: center.settings.popupIconFont.family
-        font.weight: center.settings.popupIconFont.weight
-        font.variableAxes: center.settings.popupIconFont.variableAxes
+    component Glyph: SbGlyph {
+        theme: center.theme
     }
 
     // Round profile thumbnails with the same holder + antialiased mask
@@ -344,66 +332,9 @@ Item {
         }
     }
 
-    component IconButton: Item {
-        id: button
-
-        property string glyph
-        property int iconSize: 14
-        property int boxSize: 30
-        property int cornerRadius: center.settings.pillRadius
-        property color iconColor: center.settings.popupTextColor
-        property string tip
-        property bool active: false
-
-        signal clicked
-
-        implicitWidth: boxSize
-        implicitHeight: boxSize
-        opacity: enabled ? 1 : 0.4
-        scale: buttonArea.pressed ? 0.90 : 1
-        Accessible.role: Accessible.Button
-        Accessible.name: tip
-        Accessible.onPressAction: button.clicked()
-
-        Behavior on scale {
-            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: button.cornerRadius
-            color: button.active
-                ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.20 : 0.14)
-                : buttonArea.pressed
-                    ? center.settings.popupPressedColor
-                    : buttonArea.containsMouse
-                        ? center.settings.popupHoverColor
-                        : "transparent"
-
-            Behavior on color {
-                ColorAnimation { duration: 150 }
-            }
-        }
-
-        Glyph {
-            anchors.centerIn: parent
-            text: button.glyph
-            color: button.active ? center.settings.accentColor : button.iconColor
-            font.pixelSize: button.iconSize
-
-            Behavior on color {
-                ColorAnimation { duration: 150 }
-            }
-        }
-
-        MouseArea {
-            id: buttonArea
-
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: button.clicked()
-        }
+    component IconButton: SbIconButton {
+        theme: center.theme
+        cornerRadius: center.settings.pillRadius
     }
 
     // A compact, rounded quick-action tile. The wallpaper accent fills its
@@ -434,8 +365,8 @@ Item {
         Accessible.checked: tog.on
         Accessible.onPressAction: tog.toggled()
 
-        Behavior on color { ColorAnimation { duration: 180 } }
-        Behavior on border.color { ColorAnimation { duration: 180 } }
+        Behavior on color { ColorAnimation { duration: 80 } }
+        Behavior on border.color { ColorAnimation { duration: 80 } }
         Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
         Glyph {
@@ -455,9 +386,6 @@ Item {
         }
     }
 
-    // A quiet layout section with consistent insets and an optional
-    // heading. The reference design keeps the content airy rather than
-    // enclosing every group in a separate opaque dashboard card.
     component SectionCard: Rectangle {
         id: sectionCard
 
@@ -539,8 +467,8 @@ Item {
         border.color: chip.on ? Qt.alpha(center.settings.accentColor, 0.32) : center.settings.mainBorderColor
         scale: chipArea.pressed ? 0.96 : 1
 
-        Behavior on color { ColorAnimation { duration: 160 } }
-        Behavior on border.color { ColorAnimation { duration: 160 } }
+        Behavior on color { ColorAnimation { duration: 80 } }
+        Behavior on border.color { ColorAnimation { duration: 80 } }
         Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
         Text {
@@ -622,10 +550,6 @@ Item {
         }
     }
 
-    // A compact connectivity tile. The tile opens its in-panel device page;
-    // the radio badge is a separate quick toggle, so both actions are easy to reach.
-    // Connection card. The full card opens its in-panel device list;
-    // the circular badge is the independent on/off control.
     component ConnectivityRow: Rectangle {
         id: connRow
 
@@ -786,9 +710,6 @@ Item {
         border.color: center.settings.popupCardBorderColor
     }
 
-    // Android-style thick capsule slider row: circular icon on the left,
-    // tall pill slider on the right (taking majority width), and an optional
-    // subtle device description + dropdown row underneath.
     component LevelRow: RowLayout {
         id: level
 
@@ -1083,8 +1004,11 @@ Item {
 
     // A compact floating surface sized for a 1280×800 desktop. On smaller
     // screens it gives up height gracefully and the main page scrolls.
-    readonly property real panelHeight: Math.min(660, Math.max(500,
-        bar.height - settings.sidebarTopClearance - 2 * settings.sidebarPadding))
+    readonly property real maxPanelHeight: Math.max(420,
+        bar.height - settings.sidebarTopClearance - 2 * settings.sidebarPadding)
+    readonly property real panelHeight: ControlBus.controlCenterHeight <= 0
+        ? Math.min(660, Math.max(500, maxPanelHeight))
+        : Math.max(360, Math.min(maxPanelHeight, ControlBus.controlCenterHeight))
 
     readonly property string nightLightReadScript:
         "$p='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\CloudStore\\Store\\DefaultAccount\\Current\\default$windows.data.bluelightreduction.bluelightreductionstate\\windows.data.bluelightreduction.bluelightreductionstate';" +
@@ -1120,16 +1044,28 @@ Item {
         ? (ControlBus.btPendingState === 1)
         : bluetooth.radioOn
 
-    function toggleWifiRadio() {
-        const next = !effectiveWifiOn
+    function setWifiEnabled(next: bool) {
         ControlBus.setWifiPending(next)
         wifi.setEnabled(next)
+        if (next) {
+            ControlBus.requestWifiRefresh()
+        }
+    }
+
+    function setBtEnabled(next: bool) {
+        ControlBus.setBtPending(next)
+        bluetooth.setRadio(next)
+        if (next) {
+            ControlBus.requestBtRefresh()
+        }
+    }
+
+    function toggleWifiRadio() {
+        setWifiEnabled(!effectiveWifiOn)
     }
 
     function toggleBtRadio() {
-        const next = !effectiveBtOn
-        ControlBus.setBtPending(next)
-        bluetooth.setRadio(next)
+        setBtEnabled(!effectiveBtOn)
     }
 
     readonly property var notifGroups: {
@@ -1272,7 +1208,7 @@ Item {
         }
         if (primary.kind !== "none")
             return primary.connectivity === "internet" ? icons.ethernet : icons.ethernetError
-        if (ControlBus.wifiPendingState === 1)
+        if (ControlBus.wifiPendingState === 1 || wifi.enabled)
             return icons.wifi
         return icons.networkOffline
     }
@@ -1289,6 +1225,8 @@ Item {
         const primary = network.primary
         if (primary.kind === "wifi")
             return primary.ssid !== "" ? primary.ssid : qsTr("Connected")
+        if (wifi.scanning || wifi.connecting || ControlBus.wifiBurstTimer.running)
+            return qsTr("Connecting…")
         return qsTr("Not connected")
     }
 
@@ -1303,10 +1241,19 @@ Item {
         return connected.length > 0 ? connected[0] : qsTr("No devices connected")
     }
 
+    function findDisplay(monitorKey: string): var {
+        for (let i = 0; i < displayRepeater.count; ++i) {
+            const item = displayRepeater.itemAt(i)
+            if (item && String(item.monitor) === monitorKey)
+                return item
+        }
+        return null
+    }
+
     function selectedBrightness(): int {
         if (center.brightnessScreen === "")
             return screenBrightness.brightness
-        const display = (screenBrightness.displays || []).find(item => String(item.monitor) === center.brightnessScreen)
+        const display = findDisplay(center.brightnessScreen)
         return display ? display.brightness : screenBrightness.brightness
     }
 
@@ -1431,9 +1378,6 @@ Item {
         drawer.toggle()
     }
 
-    // A card's list opens inside the panel as its own page — no separate
-    // popup window, no dark scrim around it. Pinning the panel keeps the
-    // keyboard for the Wi-Fi password field.
     function showPage(p: string) {
         if (page === p)
             return
@@ -1494,6 +1438,7 @@ Item {
     property int hoverTopMargin: settings.sidebarTopClearance
 
     Component.onCompleted: {
+        ControlBus.registerMonitors(network, wifi, bluetooth, speakers)
         PomodoroTimer.attach(center)
         FocusTimers.attach(center)
         syncBusTimer()
@@ -1533,12 +1478,16 @@ Item {
         FocusTimers.detach(center)
     }
 
-    // ── THE SERVICES ─────────────────────────────────────────────
+    // THE SERVICES
     NetworkConnections { id: network }
     WifiNetworks {
         id: wifi
-        watching: drawer.shown
-        onEnabledChanged: ControlBus.clearWifiPendingIfMatched(enabled)
+        watching: true
+        onEnabledChanged: {
+            ControlBus.clearWifiPendingIfMatched(enabled)
+            if (enabled)
+                ControlBus.wifiBurstTimer.startBurst()
+        }
         onConnectingChanged: {
             if (!connecting && error === "")
                 center.wifiPasswordSsid = ""
@@ -1546,13 +1495,31 @@ Item {
     }
     BluetoothMonitor {
         id: bluetooth
-        watching: drawer.shown
-        onRadioOnChanged: ControlBus.clearBtPendingIfMatched(radioOn)
+        watching: true
+        onRadioOnChanged: {
+            ControlBus.clearBtPendingIfMatched(radioOn)
+            if (radioOn)
+                ControlBus.btBurstTimer.startBurst()
+        }
     }
+    AudioOutput { id: speakers }
     DoNotDisturb { id: dnd }
     AudioInput { id: microphone }
-    AudioOutput { id: speakers }
     DisplayBrightness { id: screenBrightness; window: center.Window.window }
+
+    Repeater {
+        id: displayRepeater
+        model: screenBrightness.displays
+        delegate: Item {
+            required property int monitor
+            required property string name
+            required property string subtitle
+            required property int brightness
+            visible: false
+            width: 0
+            height: 0
+        }
+    }
 
     readonly property string currentSpeakerName: {
         if (!speakers.available)
@@ -1566,12 +1533,12 @@ Item {
     }
 
     readonly property string currentBrightnessName: {
-        const list = screenBrightness.displays || []
         if (center.brightnessScreen !== "") {
-            const selected = list.find(item => String(item.monitor) === center.brightnessScreen)
+            const selected = center.findDisplay(center.brightnessScreen)
             return selected ? (selected.name || selected.subtitle || qsTr("Display")) : qsTr("Display")
         }
-        const primary = list.find(item => item && item.monitor === screenBrightness.monitor) || list[0]
+        const primary = center.findDisplay(String(screenBrightness.monitor))
+            || (displayRepeater.count > 0 ? displayRepeater.itemAt(0) : null)
         if (primary)
             return primary.name || primary.subtitle || qsTr("Display")
         return qsTr("Display")
@@ -1606,9 +1573,118 @@ Item {
         onFailed: center.openUrl("ms-settings:nightlight")
     }
 
+    // Per-app audio session mixer
+    readonly property bool hasNativeAppMixer: typeof speakers.refreshApps === "function" && speakers.apps !== undefined
+    property bool mixerExpanded: false
+    property bool appSliderDragging: false
+
+    ListModel { id: appAudioModel }
+
+    Connections {
+        target: speakers
+        function onAppsChanged(): void {
+            if (center.hasNativeAppMixer && !center.appSliderDragging)
+                center.syncAppAudioModel(speakers.apps)
+        }
+    }
+
+    function formatAppName(raw: string): string {
+        const clean = String(raw || "").trim()
+        if (!clean)
+            return qsTr("App")
+        return clean.charAt(0).toUpperCase() + clean.slice(1)
+    }
+
+    function refreshAppMixer(): void {
+        if (hasNativeAppMixer && !appSliderDragging)
+            speakers.refreshApps()
+    }
+
+    function syncAppAudioModel(list): void {
+        const arr = list ? Array.from(list) : []
+        let sameOrder = (appAudioModel.count === arr.length)
+        if (sameOrder) {
+            for (let i = 0; i < arr.length; ++i) {
+                const keyOrPid = arr[i].key !== undefined ? Number(arr[i].key) : Number(arr[i].pid)
+                if (appAudioModel.get(i).appKey !== keyOrPid) {
+                    sameOrder = false
+                    break
+                }
+            }
+        }
+        if (sameOrder) {
+            for (let i = 0; i < arr.length; ++i) {
+                const item = arr[i]
+                const cur = appAudioModel.get(i)
+                const v = Math.max(0, Math.min(100, Number(item.volume) || 0))
+                const m = Boolean(item.muted)
+                const n = String(item.name || "")
+                const ic = String(item.icon || "")
+                if (cur.volume !== v) appAudioModel.setProperty(i, "volume", v)
+                if (cur.muted !== m) appAudioModel.setProperty(i, "muted", m)
+                if (cur.name !== n) appAudioModel.setProperty(i, "name", n)
+                if (cur.icon !== ic) appAudioModel.setProperty(i, "icon", ic)
+            }
+            return
+        }
+        appAudioModel.clear()
+        for (let i = 0; i < arr.length; ++i) {
+            const item = arr[i]
+            const keyOrPid = item.key !== undefined ? Number(item.key) : Number(item.pid)
+            appAudioModel.append({
+                appKey: keyOrPid,
+                pid: Number(item.pid || 0),
+                name: String(item.name || ""),
+                volume: Math.max(0, Math.min(100, Number(item.volume) || 0)),
+                muted: Boolean(item.muted),
+                icon: String(item.icon || "")
+            })
+        }
+    }
+
+    function setAppVolume(appKey: int, vol: int): void {
+        const clamped = Math.max(0, Math.min(100, Math.round(vol)))
+        for (let i = 0; i < appAudioModel.count; ++i) {
+            if (appAudioModel.get(i).appKey === appKey) {
+                if (appAudioModel.get(i).volume === clamped)
+                    return
+                appAudioModel.setProperty(i, "volume", clamped)
+                break
+            }
+        }
+        if (hasNativeAppMixer)
+            speakers.setAppVolume(appKey, clamped)
+    }
+
+    function toggleAppMute(appKey: int): void {
+        let nextMute = false
+        for (let i = 0; i < appAudioModel.count; ++i) {
+            if (appAudioModel.get(i).appKey === appKey) {
+                nextMute = !appAudioModel.get(i).muted
+                appAudioModel.setProperty(i, "muted", nextMute)
+                break
+            }
+        }
+        if (hasNativeAppMixer)
+            speakers.setAppMuted(appKey, nextMute)
+    }
+
+    Timer {
+        id: mixerPollTimer
+        interval: 2500
+        repeat: true
+        running: drawer.shown && center.mixerExpanded
+        onTriggered: center.refreshAppMixer()
+    }
+
     Hotkey {
-        keys: center.settings.hotkey
+        keys: ControlBus.controlCenterEnabled ? ControlBus.controlCenterHotkey.trim() : ""
         onActivated: center.toggleDrawer()
+    }
+
+    Hotkey {
+        keys: ControlBus.simplyEnterEnabled ? ControlBus.simplyEnterHotkey.trim() : ""
+        onActivated: simplyEnterWin.togglePalette()
     }
 
     // The top bar's control-center pill and anything else on another bar reach
@@ -1649,6 +1725,7 @@ Item {
                 center.wifiPasswordSsid = ""
                 center.wifiFilter = ""
                 center.btFilter = ""
+                center.mixerExpanded = false
             }
         }
     }
@@ -1664,7 +1741,7 @@ Item {
         // pointer rests on the strip (drawer.keepOpen) or on the panel itself
         HoverHandler {
             id: zoneHover
-            onHoveredChanged: if (hovered) drawer.open(false)
+            onHoveredChanged: if (hovered && ControlBus.controlCenterOpenOnHover) drawer.open(false)
         }
 
         // A click pins the panel for typing; a click while pinned closes it
@@ -1685,6 +1762,11 @@ Item {
         theme: center.theme
     }
 
+    SimplyEnter {
+        id: simplyEnterWin
+        theme: center.theme
+    }
+
     Connections {
         target: ControlBus
         function onOpenOnboardingRequested() {
@@ -1694,12 +1776,12 @@ Item {
         function onOpenSettingsRequested(page) {
             settingsWin.openPage(page)
         }
+        function onSimplyEnterToggleRequested() {
+            simplyEnterWin.togglePalette()
+        }
     }
 
-    // The panel: grown out of the screen's right edge by the shared YasbIslandDrawer,
-    // with the overshoot curve, the sliding contents and the soft shadow. It
-    // stretches the screen's full height below the top bar.
-    YasbIslandDrawer {
+    IslandDrawer {
         id: drawer
 
         bar: center.bar
@@ -1711,7 +1793,7 @@ Item {
         // Same semi-transparent surface as the top bar and hover cards.
         panelColor: center.settings.popupColor
         panelBorderColor: center.theme.colors.border
-        stayVisibleOnFocusLoss: false
+        stayVisibleOnFocusLoss: ControlBus.controlCenterStayOpen
         keepOpen: zoneHover.hovered || speakerMenu.visible || screenMenu.visible
 
         Item {
@@ -1722,7 +1804,7 @@ Item {
             palette.active.accent: center.settings.accentColor
             palette.inactive.accent: center.settings.accentColor
 
-            // ── THE PAGES ─────────────────────────────────────────
+            // THE PAGES
             // The panel's content cross-fades and slides between the main
             // stack and the Wi-Fi and Bluetooth pages, which open inside
             // the panel instead of a popup of their own.
@@ -1731,7 +1813,7 @@ Item {
 
                 anchors.fill: parent
 
-                // ── MAIN PAGE ──────────────────────────────────────
+                // MAIN PAGE
                 Item {
                     id: mainPage
                     z: 1
@@ -1751,7 +1833,7 @@ Item {
                         NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
                     }
 
-                    // ── THE SCROLLING STACK ─────────────────────
+                    // THE SCROLLING STACK
                     // The sections stack in the order the settings ask
                     // for (the built-in order); when they outgrow the
                     // panel's height the whole stack scrolls, always
@@ -1915,7 +1997,7 @@ Item {
                         }
                     }
 
-                    // ── CONNECTIONS — paired radio cards ──────────
+                    // CONNECTIONS — paired radio cards
                     Component {
                         id: connectivitySection
 
@@ -2023,7 +2105,7 @@ Item {
                         }
                     }
 
-                    // ── SOUND & DISPLAY — paired wallpaper-accent sliders ──
+                    // SOUND & DISPLAY — paired wallpaper-accent sliders
                     Component {
                         id: slidersSection
 
@@ -2031,6 +2113,27 @@ Item {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 10
+
+                                LevelRow {
+                                    glyph: center.settings.icons.brightness
+                                    tip: qsTr("Brightness")
+                                    label: qsTr("Brightness")
+                                    description: screenBrightness.displays.count > 1 ? center.currentBrightnessName : ""
+                                    value: center.selectedBrightness()
+                                    active: screenBrightness.available
+                                    onMoved: value => {
+                                        if (center.brightnessScreen === "") {
+                                            screenBrightness.setBrightness(value)
+                                        } else {
+                                            const display = center.findDisplay(center.brightnessScreen)
+                                            if (display)
+                                                screenBrightness.setDisplayBrightness(display.monitor, value)
+                                        }
+                                    }
+                                    selectable: screenBrightness.displays.count > 1
+                                    selectorTip: qsTr("Choose display")
+                                    onSelectorClicked: button => center.toggleMenu(screenMenu, button)
+                                }
 
                                 LevelRow {
                                     glyph: center.volumeIcon(speakers.volume, speakers.muted)
@@ -2048,31 +2151,287 @@ Item {
                                     onSelectorClicked: button => center.toggleMenu(speakerMenu, button)
                                 }
 
-                                LevelRow {
-                                    glyph: center.settings.icons.brightness
-                                    tip: qsTr("Brightness")
-                                    label: qsTr("Brightness")
-                                    description: screenBrightness.displays.length > 1 ? center.currentBrightnessName : ""
-                                    value: center.selectedBrightness()
-                                    active: screenBrightness.available
-                                    onMoved: value => {
-                                        if (center.brightnessScreen === "") {
-                                            screenBrightness.setBrightness(value)
-                                        } else {
-                                            const display = (screenBrightness.displays || []).find(item => String(item.monitor) === center.brightnessScreen)
-                                            if (display)
-                                                screenBrightness.setDisplayBrightness(display.monitor, value)
+                                // Per-app volume mixer
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    radius: center.settings.pillRadius
+                                    color: center.mixerExpanded
+                                        ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.14 : 0.10)
+                                        : (mixerHeaderArea.containsMouse ? center.settings.controlHoverColor : center.settings.mainRaisedColor)
+                                    border.width: 1
+                                    border.color: center.mixerExpanded
+                                        ? Qt.alpha(center.settings.accentColor, 0.35)
+                                        : center.settings.mainBorderColor
+
+                                    Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+                                    Behavior on border.color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 10
+                                        spacing: 8
+
+                                        Glyph {
+                                            text: "tune"
+                                            color: center.mixerExpanded ? center.settings.accentColor : center.settings.popupSecondaryTextColor
+                                            font.pixelSize: 15
+                                            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: qsTr("App Volume Mixer")
+                                            color: center.settings.popupTextColor
+                                            font.family: center.settings.popupFont.family
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Rectangle {
+                                            visible: appAudioModel.count > 0
+                                            implicitWidth: countLabel.implicitWidth + 12
+                                            implicitHeight: 18
+                                            radius: 9
+                                            color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.20 : 0.14)
+
+                                            Text {
+                                                id: countLabel
+                                                anchors.centerIn: parent
+                                                text: String(appAudioModel.count)
+                                                color: center.settings.accentColor
+                                                font.family: center.settings.popupFont.family
+                                                font.pixelSize: 10
+                                                font.weight: Font.DemiBold
+                                            }
+                                        }
+
+                                        Glyph {
+                                            text: center.settings.icons.chevron
+                                            color: center.settings.popupTertiaryTextColor
+                                            font.pixelSize: 16
+                                            rotation: center.mixerExpanded ? 90 : 0
+                                            Behavior on rotation {
+                                                NumberAnimation {
+                                                    duration: ControlBus.motionSpatialDuration
+                                                    easing.type: Easing.BezierSpline
+                                                    easing.bezierCurve: ControlBus.motionSpatialCurve
+                                                }
+                                            }
                                         }
                                     }
-                                    selectable: screenBrightness.displays.length > 1
-                                    selectorTip: qsTr("Choose display")
-                                    onSelectorClicked: button => center.toggleMenu(screenMenu, button)
+
+                                    MouseArea {
+                                        id: mixerHeaderArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            center.mixerExpanded = !center.mixerExpanded
+                                            if (center.mixerExpanded)
+                                                center.refreshAppMixer()
+                                        }
+                                    }
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: center.mixerExpanded ? mixerContent.implicitHeight : 0
+                                    visible: Layout.preferredHeight > 0.5
+                                    opacity: center.mixerExpanded ? 1 : 0
+                                    clip: true
+
+                                    Behavior on Layout.preferredHeight {
+                                        NumberAnimation {
+                                            duration: ControlBus.motionSpatialDuration
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: ControlBus.motionSpatialCurve
+                                        }
+                                    }
+                                    Behavior on opacity {
+                                        NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
+                                    }
+
+                                    ColumnLayout {
+                                        id: mixerContent
+                                        width: parent.width
+                                        spacing: 8
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.topMargin: 4
+                                            Layout.bottomMargin: 4
+                                            visible: appAudioModel.count === 0
+                                            text: qsTr("No active audio apps")
+                                            color: center.settings.popupTertiaryTextColor
+                                            font.family: center.settings.popupFont.family
+                                            font.pixelSize: 11
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+
+                                        Repeater {
+                                            model: appAudioModel
+                                            delegate: RowLayout {
+                                                id: appRow
+                                                required property int appKey
+                                                required property int pid
+                                                required property string name
+                                                required property int volume
+                                                required property bool muted
+                                                required property string icon
+                                                readonly property int vol: Math.max(0, Math.min(100, appRow.volume))
+                                                readonly property bool isMuted: appRow.muted
+                                                Layout.fillWidth: true
+                                                spacing: 10
+
+                                                Rectangle {
+                                                    Layout.preferredWidth: 34
+                                                    Layout.preferredHeight: 34
+                                                    radius: 17
+                                                    color: !appRow.isMuted
+                                                        ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.14)
+                                                        : center.settings.mainRaisedColor
+                                                    border.width: 1
+                                                    border.color: !appRow.isMuted
+                                                        ? Qt.alpha(center.settings.accentColor, 0.32)
+                                                        : center.settings.mainBorderColor
+
+                                                    Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+
+                                                    Image {
+                                                        anchors.centerIn: parent
+                                                        width: 18
+                                                        height: 18
+                                                        visible: appRow.icon !== "" && !appRow.isMuted && status === Image.Ready
+                                                        source: appRow.icon
+                                                        smooth: true
+                                                        mipmap: true
+                                                    }
+
+                                                    IconButton {
+                                                        anchors.fill: parent
+                                                        glyph: (appRow.icon !== "" && !appRow.isMuted)
+                                                            ? ""
+                                                            : (appRow.isMuted ? center.settings.icons.volumeMuted : center.settings.icons.volume2)
+                                                        iconSize: 16
+                                                        boxSize: 34
+                                                        cornerRadius: 17
+                                                        tip: appRow.isMuted ? qsTr("Unmute app") : qsTr("Mute app")
+                                                        iconColor: appRow.isMuted
+                                                            ? center.settings.popupTertiaryTextColor
+                                                            : center.settings.accentColor
+                                                        onClicked: center.toggleAppMute(appRow.appKey)
+                                                    }
+                                                }
+
+                                                Item {
+                                                    id: appTrack
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 34
+
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        radius: 17
+                                                        color: center.settings.mainTrackColor
+                                                        border.width: 1
+                                                        border.color: center.settings.mainBorderColor
+                                                        clip: true
+
+                                                        Rectangle {
+                                                            id: appFill
+                                                            anchors.left: parent.left
+                                                            anchors.top: parent.top
+                                                            anchors.bottom: parent.bottom
+                                                            readonly property real clamped: appRow.vol / 100
+                                                            width: clamped <= 0 ? 0 : Math.min(parent.width, Math.max(parent.height * 0.55, parent.width * clamped))
+                                                            radius: 17
+                                                            color: appRow.isMuted
+                                                                ? center.settings.popupTertiaryTextColor
+                                                                : center.settings.accentColor
+
+                                                            Behavior on width {
+                                                                enabled: !appSliderArea.pressed
+                                                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                                            }
+                                                            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+
+                                                            Rectangle {
+                                                                anchors.right: parent.right
+                                                                anchors.rightMargin: 6
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                visible: parent.width >= 20
+                                                                width: 4
+                                                                height: 14
+                                                                radius: 2
+                                                                color: Qt.alpha(center.settings.onAccentColor, 0.85)
+                                                            }
+                                                        }
+
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 14
+                                                            anchors.rightMargin: 14
+                                                            spacing: 8
+
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: center.formatAppName(appRow.name)
+                                                                color: !appRow.isMuted && appRow.vol >= 24
+                                                                    ? center.settings.onAccentColor
+                                                                    : center.settings.popupTextColor
+                                                                font.family: center.settings.popupFont.family
+                                                                font.pixelSize: 11
+                                                                font.weight: Font.DemiBold
+                                                                elide: Text.ElideRight
+                                                                Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+                                                            }
+
+                                                            Text {
+                                                                text: appRow.isMuted ? qsTr("Muted") : `${appRow.vol}%`
+                                                                color: !appRow.isMuted && appRow.vol >= 84
+                                                                    ? center.settings.onAccentColor
+                                                                    : center.settings.popupSecondaryTextColor
+                                                                font.family: center.settings.popupFont.family
+                                                                font.pixelSize: 11
+                                                                font.weight: Font.DemiBold
+                                                            }
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: appSliderArea
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        function pushPos(mx) {
+                                                            if (width <= 0) return
+                                                            const pct = Math.round(Math.max(0, Math.min(1, mx / width)) * 100)
+                                                            center.setAppVolume(appRow.appKey, pct)
+                                                        }
+                                                        onPressed: mouse => {
+                                                            center.appSliderDragging = true
+                                                            pushPos(mouse.x)
+                                                        }
+                                                        onPositionChanged: mouse => { if (pressed) pushPos(mouse.x) }
+                                                        onReleased: center.appSliderDragging = false
+                                                        onCanceled: center.appSliderDragging = false
+                                                        onWheel: wheel => {
+                                                            wheel.accepted = true
+                                                            const step = wheel.angleDelta.y > 0 ? 4 : -4
+                                                            center.setAppVolume(appRow.appKey, appRow.vol + step)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // ── FOCUS & TIME — Pomodoro, Timer, Stopwatch ─────
+                    // FOCUS & TIME — Pomodoro, Timer, Stopwatch
                     Component {
                         id: utilitiesSection
 
@@ -2147,7 +2506,7 @@ Item {
                                 interactive: false
                                 clip: true
 
-                                // ── 0: Pomodoro (Caelestia circular ring) ──
+                                // Pomodoro
                                 Item {
                                     id: pomodoroPage
 
@@ -2287,7 +2646,7 @@ Item {
                                     }
                                 }
 
-                                // ── 1: Countdown Timer ──
+                                // 1: Countdown Timer
                                 Item {
                                     id: timerPage
 
@@ -2418,7 +2777,7 @@ Item {
                                     }
                                 }
 
-                                // ── 2: Stopwatch ──
+                                // 2: Stopwatch
                                 Item {
                                     id: stopwatchPage
 
@@ -2558,7 +2917,7 @@ Item {
                         }
                     }
 
-                    // ── NOTIFICATIONS — the centre, grouped by app ────
+                    // NOTIFICATIONS — the centre, grouped by app
                     Component {
                         id: notificationsSection
 
@@ -2589,9 +2948,6 @@ Item {
                                 }
                             }
 
-                            // The groups, newest app first; the card
-                            // grows to its content up to the max, then
-                            // scrolls its own
                             Flickable {
                                 id: notifScroll
 
@@ -2780,1933 +3136,26 @@ Item {
                     }
                 }
 
-                // ── POWER PAGE ───────────────────────────────────
+                // POWER PAGE
                 // A full in-panel power surface replaces the tiny menu popup.
-                Item {
-                    id: powerPage
-                    z: 2
-                    width: pageHost.width
-                    height: pageHost.height
-                    clip: true
-                    visible: opacity > 0.01
-                    opacity: center.page === "power" ? 1 : 0
-                    x: center.page === "power" ? 0 : 18
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on x {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 10
-                            Layout.bottomMargin: 8
-                            spacing: 8
-
-                            IconButton {
-                                glyph: center.settings.icons.back
-                                iconSize: 13
-                                boxSize: 28
-                                tip: qsTr("Back")
-                                onClicked: {
-                                    center.pendingPowerAction = ""
-                                    center.page = "main"
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 30
-                                Layout.preferredHeight: 30
-                                radius: 10
-                                color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
-                                Glyph {
-                                    anchors.centerIn: parent
-                                    text: center.settings.icons.power
-                                    color: center.settings.accentColor
-                                    font.pixelSize: 16
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 1
-                                Text {
-                                    text: qsTr("Power")
-                                    color: center.settings.popupTextColor
-                                    font: center.settings.popupCardTitleFont
-                                }
-                                Text {
-                                    text: qsTr("Choose what happens next")
-                                    color: center.settings.popupSecondaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            height: 1
-                            color: center.settings.popupDividerColor
-                        }
-
-                        Flickable {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.topMargin: 10
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.bottomMargin: 8
-                            clip: true
-                            contentWidth: width
-                            contentHeight: powerContent.implicitHeight + 8
-                            boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                            ColumnLayout {
-                                id: powerContent
-                                width: parent.width
-                                spacing: 10
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: qsTr("SESSION")
-                                    color: center.settings.popupTertiaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: 2
-                                    rowSpacing: 8
-                                    columnSpacing: 8
-
-                                    Repeater {
-                                        model: [
-                                            { action: "lock", title: qsTr("Lock"), detail: qsTr("Secure your session"), glyph: center.settings.icons.lock },
-                                            { action: "sleep", title: qsTr("Sleep"), detail: qsTr("Pause and resume later"), glyph: "bedtime" },
-                                            { action: "signout", title: qsTr("Sign out"), detail: qsTr("Leave this session"), glyph: "logout" },
-                                            { action: "restart", title: qsTr("Restart"), detail: qsTr("Start Windows again"), glyph: center.settings.icons.restart },
-                                            { action: "shutdown", title: qsTr("Shut down"), detail: qsTr("Turn off this PC"), glyph: center.settings.icons.power }
-                                        ]
-
-                                        delegate: Rectangle {
-                                            id: powerTile
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 104
-                                            Layout.columnSpan: modelData.action === "shutdown" ? 2 : 1
-                                            radius: 14
-                                            color: powerTileMouse.containsMouse ? center.settings.controlHoverColor : center.settings.mainCardColor
-                                            border.width: 1
-                                            border.color: center.settings.mainBorderColor
-                                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                                            ColumnLayout {
-                                                anchors.fill: parent
-                                                anchors.margins: 11
-                                                spacing: 5
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    Rectangle {
-                                                        Layout.preferredWidth: 30
-                                                        Layout.preferredHeight: 30
-                                                        radius: 10
-                                                        color: Qt.alpha(center.settings.accentColor, 0.13)
-                                                        Glyph {
-                                                            anchors.centerIn: parent
-                                                            text: powerTile.modelData.glyph
-                                                            color: center.settings.accentColor
-                                                            font.pixelSize: 16
-                                                        }
-                                                    }
-                                                    Item { Layout.fillWidth: true }
-                                                    Glyph {
-                                                        text: "arrow_forward"
-                                                        color: center.settings.popupTertiaryTextColor
-                                                        font.pixelSize: 14
-                                                    }
-                                                }
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: powerTile.modelData.title
-                                                    color: center.settings.popupTextColor
-                                                    font: center.settings.popupCardTitleFont
-                                                }
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: powerTile.modelData.detail
-                                                    color: center.settings.popupSecondaryTextColor
-                                                    font: center.settings.popupMetaFont
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                            MouseArea {
-                                                id: powerTileMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: center.requestPowerAction(powerTile.modelData.action)
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    visible: center.pendingPowerAction !== ""
-                                    implicitHeight: confirmPowerColumn.implicitHeight + 22
-                                    radius: 14
-                                    color: center.settings.mainRaisedColor
-                                    border.width: 1
-                                    border.color: Qt.alpha(center.settings.accentColor, 0.35)
-                                    ColumnLayout {
-                                        id: confirmPowerColumn
-                                        anchors.fill: parent
-                                        anchors.margins: 11
-                                        spacing: 7
-                                        Text {
-                                            text: qsTr("Confirm %1").arg(center.powerActionTitle(center.pendingPowerAction))
-                                            color: center.settings.popupTextColor
-                                            font: center.settings.popupCardTitleFont
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.WordWrap
-                                            text: center.powerActionMessage(center.pendingPowerAction)
-                                            color: center.settings.popupSecondaryTextColor
-                                            font: center.settings.popupSmallFont
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Item { Layout.fillWidth: true }
-                                            PowerActionButton {
-                                                text: qsTr("Cancel")
-                                                onClicked: center.pendingPowerAction = ""
-                                            }
-                                            PowerActionButton {
-                                                text: qsTr("Continue")
-                                                primary: true
-                                                onClicked: center.confirmPowerAction()
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: center.pendingPowerAction === ""
-                                    text: qsTr("Lock and Sleep happen immediately. Sign out, Restart and Shut down ask you to confirm first.")
-                                    wrapMode: Text.WordWrap
-                                    color: center.settings.popupTertiaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-                            }
-                        }
-                    }
+                PowerPage {
+                    center: center
+                    pageHost: pageHost
+                    session: session
+                    drawer: drawer
                 }
 
-                // ── WI-FI PAGE ───────────────────────────────────
-                // The Wi-Fi list opens inside the panel — its own page, not a
-                // popup with a dark scrim around it. The header keeps the
-                // back chevron, the radio switch and the scan and settings
-                // buttons; the list fills the panel's height.
-                Item {
-                    id: wifiPage
-
-                    // No anchors: x slides the page while it cross-fades
-                    width: pageHost.width
-                    height: pageHost.height
-                    clip: true
-                    visible: opacity > 0.01
-                    opacity: center.page === "wifi" ? 1 : 0
-                    x: center.page === "wifi" ? 0 : 18
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on x {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
-
-                        // ── Header ───────────────────────────────────────
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 10
-                            Layout.bottomMargin: 8
-                            spacing: 8
-
-                            IconButton {
-                                glyph: center.settings.icons.back
-                                iconSize: 13
-                                boxSize: 28
-                                tip: qsTr("Back")
-                                onClicked: {
-                                    center.page = "main"
-                                    center.wifiPasswordSsid = ""
-                                    center.wifiFilter = ""
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 30
-                                Layout.preferredHeight: 30
-                                radius: 10
-                                color: center.effectiveWifiOn
-                                    ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
-                                    : center.settings.controlColor
-
-                                Glyph {
-                                    anchors.centerIn: parent
-                                    text: center.effectiveWifiOn ? center.settings.icons.wifi : center.settings.icons.networkOffline
-                                    color: center.effectiveWifiOn ? center.settings.accentColor : center.settings.popupSecondaryTextColor
-                                    font.pixelSize: 16
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 0
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Wi-Fi")
-                                    color: center.settings.popupTextColor
-                                    font: center.settings.popupTitleFont
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    textFormat: Text.PlainText
-                                    elide: Text.ElideRight
-                                    color: center.settings.popupSecondaryTextColor
-                                    font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
-                                    text: {
-                                        if (!wifi.available)
-                                            return qsTr("Adapter unavailable")
-                                        if (!center.effectiveWifiOn)
-                                            return qsTr("Turned off")
-                                        if (wifi.connecting)
-                                            return qsTr("Connecting…")
-                                        const primary = network.primary
-                                        if (primary.kind === "wifi") {
-                                            if (primary.connectivity !== "internet")
-                                                return qsTr("No internet · %1").arg(primary.ssid || qsTr("Connected"))
-                                            return primary.signal > 0
-                                                ? qsTr("Connected · %1%").arg(primary.signal)
-                                                : qsTr("Connected")
-                                        }
-                                        if (wifi.scanning)
-                                            return qsTr("Scanning nearby…")
-                                        return wifi.networks.count > 0
-                                            ? qsTr("%1 networks nearby").arg(wifi.networks.count)
-                                            : qsTr("Not connected")
-                                    }
-                                }
-                            }
-
-                            IconButton {
-                                enabled: wifi.enabled && !wifi.scanning
-                                glyph: center.settings.icons.refresh
-                                iconSize: 14
-                                boxSize: 28
-                                tip: qsTr("Scan networks")
-                                onClicked: wifi.scan()
-                            }
-
-                            IconButton {
-                                glyph: center.settings.icons.settings
-                                iconSize: 14
-                                boxSize: 28
-                                tip: qsTr("Network settings")
-                                onClicked: center.openUrl("ms-settings:network-wifi")
-                            }
-
-                            PillSwitch {
-                                enabled: wifi.available
-                                checked: center.effectiveWifiOn
-                                onToggled: {
-                                    ControlBus.setWifiPending(checked)
-                                    wifi.setEnabled(checked)
-                                }
-                            }
-                        }
-
-                        LoadingLine {
-                            Layout.fillWidth: true
-                            running: wifi.scanning || wifi.connecting
-                            trackColor: center.settings.popupDividerColor
-                        }
-
-                        // ── Error banner ─────────────────────────────────
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 8
-                            visible: wifi.error !== ""
-                            implicitHeight: wifiErrorRow.implicitHeight + 14
-                            radius: center.settings.pillRadius
-                            color: Qt.alpha(center.settings.errorColor, center.theme.dark ? 0.16 : 0.10)
-                            border.width: 1
-                            border.color: Qt.alpha(center.settings.errorColor, 0.35)
-
-                            RowLayout {
-                                id: wifiErrorRow
-
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 8
-
-                                Glyph {
-                                    text: center.settings.icons.warning
-                                    color: center.settings.errorColor
-                                    font.pixelSize: 15
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: center.wifiErrorText(wifi.error)
-                                    color: center.settings.errorColor
-                                    font: center.settings.popupSmallFont
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                }
-                            }
-                        }
-
-                        // ── Quick filter ─────────────────────────────────
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 8
-                            Layout.bottomMargin: 2
-                            visible: wifi.enabled && wifi.networks.count > 4
-                            height: 32
-                            radius: 10
-                            color: center.settings.controlColor
-                            border.width: 1
-                            border.color: wifiSearchField.activeFocus
-                                ? center.settings.accentColor
-                                : center.settings.controlBorderColor
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 4
-                                spacing: 6
-
-                                Glyph {
-                                    text: center.settings.icons.search
-                                    color: center.settings.popupTertiaryTextColor
-                                    font.pixelSize: 14
-                                }
-
-                                TextInput {
-                                    id: wifiSearchField
-
-                                    Layout.fillWidth: true
-                                    text: center.wifiFilter
-                                    font: center.settings.popupSmallFont
-                                    color: center.settings.popupTextColor
-                                    clip: true
-                                    selectByMouse: true
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    onTextChanged: center.wifiFilter = text
-
-                                    Text {
-                                        anchors.fill: parent
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: qsTr("Filter networks…")
-                                        color: center.settings.popupTertiaryTextColor
-                                        font: center.settings.popupSmallFont
-                                        visible: wifiSearchField.text === ""
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        acceptedButtons: Qt.LeftButton
-                                        cursorShape: Qt.IBeamCursor
-                                        onPressed: mouse => {
-                                            drawer.open(true)
-                                            mouse.accepted = false
-                                        }
-                                    }
-                                }
-
-                                IconButton {
-                                    visible: center.wifiFilter !== ""
-                                    glyph: center.settings.icons.cancel
-                                    iconSize: 12
-                                    boxSize: 24
-                                    tip: qsTr("Clear filter")
-                                    onClicked: {
-                                        center.wifiFilter = ""
-                                        wifiSearchField.text = ""
-                                    }
-                                }
-                            }
-                        }
-
-                        // ── Empty / disabled state ───────────────────────
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: !wifi.enabled || wifi.networks.count === 0
-
-                            Column {
-                                anchors.centerIn: parent
-                                width: Math.min(parent.width - 40, 260)
-                                spacing: 10
-
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 48
-                                    height: 48
-                                    radius: 24
-                                    color: center.settings.controlColor
-
-                                    Glyph {
-                                        anchors.centerIn: parent
-                                        text: !wifi.enabled ? center.settings.icons.networkOffline : center.settings.icons.wifi
-                                        color: center.settings.popupSecondaryTextColor
-                                        font.pixelSize: 22
-                                    }
-                                }
-
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    text: !wifi.available
-                                        ? qsTr("No Wi-Fi adapter detected")
-                                        : !wifi.enabled
-                                            ? qsTr("Wi-Fi is turned off")
-                                            : wifi.scanning
-                                                ? qsTr("Scanning nearby networks…")
-                                                : qsTr("No networks found")
-                                    color: center.settings.popupTextColor
-                                    font: center.settings.popupCardTitleFont
-                                }
-
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    text: !wifi.available
-                                        ? qsTr("Check your network hardware or Windows settings.")
-                                        : !wifi.enabled
-                                            ? qsTr("Turn on Wi-Fi to view and connect to nearby networks.")
-                                            : wifi.scanning
-                                                ? qsTr("This only takes a moment.")
-                                                : qsTr("Make sure your router is in range and try scanning again.")
-                                    color: center.settings.popupSecondaryTextColor
-                                    font: center.settings.popupSmallFont
-                                }
-
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    visible: wifi.available && (!wifi.enabled || !wifi.scanning)
-                                    width: wifiActionBtnLabel.implicitWidth + 28
-                                    height: 32
-                                    radius: 16
-                                    color: wifiActionBtnArea.containsMouse
-                                        ? Qt.alpha(center.settings.accentColor, 0.88)
-                                        : center.settings.accentColor
-                                    scale: wifiActionBtnArea.pressed ? 0.94 : 1
-
-                                    Behavior on scale {
-                                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                    }
-
-                                    Text {
-                                        id: wifiActionBtnLabel
-
-                                        anchors.centerIn: parent
-                                        text: !wifi.enabled ? qsTr("Turn on Wi-Fi") : qsTr("Scan again")
-                                        color: center.settings.onAccentColor
-                                        font: center.settings.popupSmallFont
-                                    }
-
-                                    MouseArea {
-                                        id: wifiActionBtnArea
-
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (!wifi.enabled) {
-                                                ControlBus.setWifiPending(true)
-                                                wifi.setEnabled(true)
-                                            } else {
-                                                wifi.scan()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ── Network list ─────────────────────────────────
-                        Flickable {
-                            id: wifiScroll
-
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: wifi.enabled && wifi.networks.count > 0
-                            clip: true
-                            contentWidth: width
-                            contentHeight: wifiColumn.implicitHeight + 16
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            ScrollBar.vertical: ScrollBar {
-                                policy: ScrollBar.AsNeeded
-                            }
-
-                            ColumnLayout {
-                                id: wifiColumn
-
-                                x: 10
-                                y: 8
-                                width: Math.max(0, wifiScroll.width - 20)
-                                spacing: 6
-
-                                // Connected network hero card
-                                Repeater {
-                                    model: wifi.networks
-
-                                    delegate: Rectangle {
-                                        id: connectedNetCard
-
-                                        required property string ssid
-                                        required property bool hidden
-                                        required property int quality
-                                        required property bool secured
-                                        required property bool connected
-                                        required property bool known
-                                        required property bool autoConnect
-
-                                        readonly property bool noInternet: network.primary.kind === "wifi"
-                                            && network.primary.connectivity !== "internet"
-
-                                        function qualityIcon(): string {
-                                            const icons = center.settings.icons
-                                            return quality >= 70 ? icons.wifi : quality >= 40 ? icons.wifi3
-                                                : quality >= 15 ? icons.wifi2 : icons.wifi1
-                                        }
-
-                                        Layout.fillWidth: true
-                                        visible: connected
-                                        implicitHeight: connectedNetRow.implicitHeight + 18
-                                        radius: 14
-                                        color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.16 : 0.10)
-                                        border.width: 1
-                                        border.color: Qt.alpha(center.settings.accentColor, 0.35)
-
-                                        RowLayout {
-                                            id: connectedNetRow
-
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 10
-
-                                            Rectangle {
-                                                Layout.preferredWidth: 36
-                                                Layout.preferredHeight: 36
-                                                radius: 11
-                                                color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.24 : 0.16)
-
-                                                Glyph {
-                                                    anchors.centerIn: parent
-                                                    text: connectedNetCard.qualityIcon()
-                                                    color: connectedNetCard.noInternet
-                                                        ? center.settings.errorColor
-                                                        : center.settings.accentColor
-                                                    font.pixelSize: 18
-                                                }
-
-                                                Glyph {
-                                                    anchors.right: parent.right
-                                                    anchors.bottom: parent.bottom
-                                                    anchors.rightMargin: 3
-                                                    anchors.bottomMargin: 3
-                                                    visible: connectedNetCard.secured
-                                                    text: center.settings.icons.lock
-                                                    color: center.settings.accentColor
-                                                    font.pixelSize: 9
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: connectedNetCard.hidden ? qsTr("Hidden network") : connectedNetCard.ssid
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: center.settings.popupTextColor
-                                                    font: center.settings.popupCardTitleFont
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: connectedNetCard.noInternet
-                                                        ? center.settings.errorColor
-                                                        : center.settings.accentColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 11
-                                                    text: (connectedNetCard.noInternet ? qsTr("No internet") : qsTr("Connected"))
-                                                        + qsTr(" · %1 (%2%)").arg(center.wifiSignalLabel(connectedNetCard.quality)).arg(connectedNetCard.quality)
-                                                        + (connectedNetCard.secured ? qsTr(" · Secured") : qsTr(" · Open"))
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                id: disconnectNetBtn
-
-                                                Layout.preferredWidth: disconnectNetLabel.implicitWidth + 18
-                                                Layout.preferredHeight: 28
-                                                radius: 14
-                                                color: disconnectNetArea.containsMouse
-                                                    ? center.settings.controlHoverColor
-                                                    : center.settings.controlColor
-                                                border.width: 1
-                                                border.color: center.settings.controlBorderColor
-                                                scale: disconnectNetArea.pressed ? 0.94 : 1
-
-                                                Behavior on scale {
-                                                    NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                                }
-
-                                                Text {
-                                                    id: disconnectNetLabel
-
-                                                    anchors.centerIn: parent
-                                                    text: qsTr("Disconnect")
-                                                    color: center.settings.popupTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.Medium
-                                                }
-
-                                                MouseArea {
-                                                    id: disconnectNetArea
-
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: wifi.disconnect()
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Section label for other networks
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 4
-                                    Layout.leftMargin: 4
-                                    text: center.wifiFilter !== ""
-                                        ? qsTr("MATCHING NETWORKS")
-                                        : qsTr("AVAILABLE NETWORKS")
-                                    textFormat: Text.PlainText
-                                    color: center.settings.popupTertiaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-
-                                // Other networks
-                                Repeater {
-                                    model: wifi.networks
-
-                                    delegate: Rectangle {
-                                        id: netRow
-
-                                        required property string ssid
-                                        required property bool hidden
-                                        required property int quality
-                                        required property bool secured
-                                        required property bool connected
-                                        required property bool known
-                                        required property bool autoConnect
-
-                                        property bool showPassword: false
-                                        readonly property bool isConnecting: wifi.connecting && wifi.connectingTo === ssid
-                                        readonly property bool askingPassword: !connected && secured && !known && !hidden && ssid !== "" && center.wifiPasswordSsid === ssid
-                                        readonly property string displayName: hidden ? qsTr("Hidden network") : ssid
-                                        readonly property bool matchesFilter: center.wifiFilter.trim() === ""
-                                            || displayName.toLowerCase().indexOf(center.wifiFilter.trim().toLowerCase()) !== -1
-
-                                        function qualityIcon(): string {
-                                            const icons = center.settings.icons
-                                            return quality >= 70 ? icons.wifi : quality >= 40 ? icons.wifi3
-                                                : quality >= 15 ? icons.wifi2 : icons.wifi1
-                                        }
-
-                                        Layout.fillWidth: true
-                                        visible: !connected && matchesFilter
-                                        implicitHeight: netColumn.implicitHeight + 14
-                                        radius: 12
-                                        color: askingPassword
-                                            ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.12 : 0.08)
-                                            : netArea.containsMouse
-                                                ? center.settings.popupHoverColor
-                                                : center.settings.popupCardColor
-                                        border.width: 1
-                                        border.color: askingPassword
-                                            ? Qt.alpha(center.settings.accentColor, 0.40)
-                                            : netArea.containsMouse
-                                                ? center.settings.controlBorderColor
-                                                : center.settings.popupCardBorderColor
-
-                                        Behavior on color {
-                                            ColorAnimation { duration: 150 }
-                                        }
-
-                                        MouseArea {
-                                            id: netArea
-
-                                            anchors.fill: parent
-                                            anchors.bottomMargin: netRow.askingPassword ? passwordDrawer.height + 8 : 0
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            enabled: !netRow.isConnecting
-                                            onClicked: {
-                                                if (netRow.secured && !netRow.known && !netRow.hidden) {
-                                                    center.wifiPasswordSsid = netRow.askingPassword ? "" : netRow.ssid
-                                                    if (center.wifiPasswordSsid === netRow.ssid)
-                                                        drawer.open(true)
-                                                } else {
-                                                    wifi.connectTo(netRow.ssid, "", true)
-                                                }
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            id: netColumn
-
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 8
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 10
-
-                                                Rectangle {
-                                                    Layout.preferredWidth: 32
-                                                    Layout.preferredHeight: 32
-                                                    radius: 10
-                                                    color: center.settings.controlColor
-
-                                                    Glyph {
-                                                        anchors.centerIn: parent
-                                                        text: netRow.qualityIcon()
-                                                        color: netRow.isConnecting ? center.settings.accentColor : center.settings.popupTextColor
-                                                        font.pixelSize: 16
-                                                    }
-
-                                                    Glyph {
-                                                        anchors.right: parent.right
-                                                        anchors.bottom: parent.bottom
-                                                        anchors.rightMargin: 2
-                                                        anchors.bottomMargin: 2
-                                                        visible: netRow.secured
-                                                        text: center.settings.icons.lock
-                                                        color: center.settings.popupSecondaryTextColor
-                                                        font.pixelSize: 8
-                                                    }
-                                                }
-
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 1
-
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: netRow.displayName
-                                                        textFormat: Text.PlainText
-                                                        elide: Text.ElideRight
-                                                        color: netRow.isConnecting ? center.settings.accentColor : center.settings.popupTextColor
-                                                        font.family: center.settings.popupFont.family
-                                                        font.pixelSize: 13
-                                                        font.weight: Font.Medium
-                                                    }
-
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        textFormat: Text.PlainText
-                                                        elide: Text.ElideRight
-                                                        color: netRow.isConnecting ? center.settings.accentColor : center.settings.popupTertiaryTextColor
-                                                        font.family: center.settings.popupFont.family
-                                                        font.pixelSize: 11
-                                                        text: netRow.isConnecting
-                                                            ? qsTr("Connecting…")
-                                                            : qsTr("%1 (%2%)").arg(center.wifiSignalLabel(netRow.quality)).arg(netRow.quality)
-                                                                + (netRow.secured ? qsTr(" · Secured") : qsTr(" · Open"))
-                                                    }
-                                                }
-
-                                                Rectangle {
-                                                    visible: !netRow.isConnecting && (netRow.known || netRow.autoConnect)
-                                                    Layout.preferredWidth: savedTagLabel.implicitWidth + 12
-                                                    Layout.preferredHeight: 20
-                                                    radius: 10
-                                                    color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.16 : 0.10)
-
-                                                    Text {
-                                                        id: savedTagLabel
-
-                                                        anchors.centerIn: parent
-                                                        text: qsTr("Saved")
-                                                        color: center.settings.accentColor
-                                                        font: center.settings.popupMetaFont
-                                                    }
-                                                }
-
-                                                IconButton {
-                                                    visible: netRow.known && !netRow.isConnecting && !netRow.askingPassword
-                                                    glyph: center.settings.icons.trash
-                                                    iconSize: 13
-                                                    boxSize: 26
-                                                    tip: qsTr("Forget network")
-                                                    iconColor: center.settings.popupSecondaryTextColor
-                                                    onClicked: wifi.forget(netRow.ssid)
-                                                }
-
-                                                Glyph {
-                                                    visible: !netRow.known && !netRow.isConnecting && !netRow.askingPassword
-                                                    text: center.settings.icons.chevron
-                                                    color: center.settings.popupTertiaryTextColor
-                                                    font.pixelSize: 14
-                                                }
-                                            }
-
-                                            // Inline password prompt with show/hide & Connect/Cancel
-                                            ColumnLayout {
-                                                id: passwordDrawer
-
-                                                Layout.fillWidth: true
-                                                visible: netRow.askingPassword
-                                                spacing: 8
-
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 6
-
-                                                    TextField {
-                                                        id: passwordField
-
-                                                        Layout.fillWidth: true
-                                                        echoMode: netRow.showPassword ? TextInput.Normal : TextInput.Password
-                                                        placeholderText: qsTr("Enter password")
-                                                        font: center.settings.popupSmallFont
-                                                        color: center.settings.popupTextColor
-                                                        selectByMouse: true
-                                                        leftPadding: 10
-                                                        rightPadding: 10
-                                                        verticalAlignment: TextInput.AlignVCenter
-                                                        onPressed: drawer.open(true)
-                                                        onAccepted: {
-                                                            if (text.length > 0 && !netRow.isConnecting)
-                                                                wifi.connectTo(netRow.ssid, text, true)
-                                                        }
-
-                                                        background: Rectangle {
-                                                            implicitHeight: 34
-                                                            radius: 10
-                                                            color: center.settings.controlColor
-                                                            border.width: 1
-                                                            border.color: passwordField.activeFocus
-                                                                ? center.settings.accentColor
-                                                                : center.settings.controlBorderColor
-                                                        }
-                                                    }
-
-                                                    IconButton {
-                                                        glyph: netRow.showPassword
-                                                            ? center.settings.icons.visibilityOff
-                                                            : center.settings.icons.visibility
-                                                        iconSize: 15
-                                                        boxSize: 32
-                                                        cornerRadius: 10
-                                                        tip: netRow.showPassword ? qsTr("Hide password") : qsTr("Show password")
-                                                        onClicked: netRow.showPassword = !netRow.showPassword
-                                                    }
-                                                }
-
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 6
-
-                                                    Item {
-                                                        Layout.fillWidth: true
-                                                        Layout.preferredHeight: 1
-                                                    }
-
-                                                    Rectangle {
-                                                        width: cancelPwdLabel.implicitWidth + 18
-                                                        height: 28
-                                                        radius: 14
-                                                        color: cancelPwdArea.containsMouse
-                                                            ? center.settings.controlHoverColor
-                                                            : center.settings.controlColor
-                                                        border.width: 1
-                                                        border.color: center.settings.controlBorderColor
-                                                        scale: cancelPwdArea.pressed ? 0.94 : 1
-
-                                                        Behavior on scale {
-                                                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                                        }
-
-                                                        Text {
-                                                            id: cancelPwdLabel
-
-                                                            anchors.centerIn: parent
-                                                            text: qsTr("Cancel")
-                                                            color: center.settings.popupSecondaryTextColor
-                                                            font.family: center.settings.popupFont.family
-                                                            font.pixelSize: 11
-                                                            font.weight: Font.Medium
-                                                        }
-
-                                                        MouseArea {
-                                                            id: cancelPwdArea
-
-                                                            anchors.fill: parent
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            onClicked: center.wifiPasswordSsid = ""
-                                                        }
-                                                    }
-
-                                                    Rectangle {
-                                                        readonly property bool canSubmit: passwordField.text.length > 0 && !netRow.isConnecting
-
-                                                        width: submitPwdLabel.implicitWidth + 20
-                                                        height: 28
-                                                        radius: 14
-                                                        opacity: canSubmit ? 1 : 0.45
-                                                        color: submitPwdArea.containsMouse && canSubmit
-                                                            ? Qt.alpha(center.settings.accentColor, 0.88)
-                                                            : center.settings.accentColor
-                                                        scale: submitPwdArea.pressed && canSubmit ? 0.94 : 1
-
-                                                        Behavior on scale {
-                                                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                                        }
-
-                                                        Text {
-                                                            id: submitPwdLabel
-
-                                                            anchors.centerIn: parent
-                                                            text: netRow.isConnecting ? qsTr("Connecting…") : qsTr("Connect")
-                                                            color: center.settings.onAccentColor
-                                                            font.family: center.settings.popupFont.family
-                                                            font.pixelSize: 11
-                                                            font.weight: Font.DemiBold
-                                                        }
-
-                                                        MouseArea {
-                                                            id: submitPwdArea
-
-                                                            anchors.fill: parent
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            enabled: parent.canSubmit
-                                                            onClicked: wifi.connectTo(netRow.ssid, passwordField.text, true)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                WifiPage {
+                    center: center
+                    pageHost: pageHost
+                    wifi: wifi
+                    network: network
                 }
 
-                // ── BLUETOOTH PAGE ───────────────────────────────
-                // The device list opens inside the panel too — paired
-                // devices at the top, the nearby scan beneath them.
-                Item {
-                    id: btPage
-
-                    width: pageHost.width
-                    height: pageHost.height
-                    clip: true
-                    visible: opacity > 0.01
-                    opacity: center.page === "bt" ? 1 : 0
-                    x: center.page === "bt" ? 0 : 18
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-                    Behavior on x {
-                        NumberAnimation { duration: center.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-                    }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
-
-                        // ── Header ───────────────────────────────────────
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 10
-                            Layout.bottomMargin: 8
-                            spacing: 8
-
-                            IconButton {
-                                glyph: center.settings.icons.back
-                                iconSize: 13
-                                boxSize: 28
-                                tip: qsTr("Back")
-                                onClicked: {
-                                    center.page = "main"
-                                    center.btFilter = ""
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 30
-                                Layout.preferredHeight: 30
-                                radius: 10
-                                color: center.effectiveBtOn
-                                    ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
-                                    : center.settings.controlColor
-
-                                Glyph {
-                                    anchors.centerIn: parent
-                                    text: !center.effectiveBtOn
-                                        ? center.settings.icons.bluetoothDisabled
-                                        : bluetooth.connected.length > 0
-                                            ? center.settings.icons.bluetoothConnected
-                                            : center.settings.icons.bluetooth
-                                    color: center.effectiveBtOn ? center.settings.accentColor : center.settings.popupSecondaryTextColor
-                                    font.pixelSize: 16
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 0
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Bluetooth")
-                                    color: center.settings.popupTextColor
-                                    font: center.settings.popupTitleFont
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    textFormat: Text.PlainText
-                                    elide: Text.ElideRight
-                                    color: center.settings.popupSecondaryTextColor
-                                    font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
-                                    text: {
-                                        if (!center.effectiveBtOn)
-                                            return qsTr("Turned off")
-                                        if (bluetooth.busy)
-                                            return qsTr("Scanning for devices…")
-                                        if (bluetooth.connected.length === 1)
-                                            return qsTr("Connected to %1").arg(bluetooth.connected[0])
-                                        if (bluetooth.connected.length > 1)
-                                            return qsTr("%1 devices connected").arg(bluetooth.connected.length)
-                                        return qsTr("On · No devices connected")
-                                    }
-                                }
-                            }
-
-                            IconButton {
-                                enabled: bluetooth.radioOn && !bluetooth.busy
-                                glyph: center.settings.icons.refresh
-                                iconSize: 14
-                                boxSize: 28
-                                tip: qsTr("Scan devices")
-                                onClicked: bluetooth.scan()
-                            }
-
-                            IconButton {
-                                glyph: center.settings.icons.settings
-                                iconSize: 14
-                                boxSize: 28
-                                tip: qsTr("Bluetooth settings")
-                                onClicked: center.openUrl("ms-settings:bluetooth")
-                            }
-
-                            PillSwitch {
-                                enabled: true
-                                checked: center.effectiveBtOn
-                                onToggled: {
-                                    ControlBus.setBtPending(checked)
-                                    bluetooth.setRadio(checked)
-                                }
-                            }
-                        }
-
-                        LoadingLine {
-                            Layout.fillWidth: true
-                            running: bluetooth.busy || bluetooth.pending !== ""
-                            trackColor: center.settings.popupDividerColor
-                        }
-
-                        // ── Error banner ─────────────────────────────────
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 8
-                            visible: bluetooth.error !== ""
-                            implicitHeight: btErrorRow.implicitHeight + 14
-                            radius: center.settings.pillRadius
-                            color: Qt.alpha(center.settings.errorColor, center.theme.dark ? 0.16 : 0.10)
-                            border.width: 1
-                            border.color: Qt.alpha(center.settings.errorColor, 0.35)
-
-                            RowLayout {
-                                id: btErrorRow
-
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 8
-
-                                Glyph {
-                                    text: center.settings.icons.warning
-                                    color: center.settings.errorColor
-                                    font.pixelSize: 15
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: bluetooth.error
-                                    color: center.settings.errorColor
-                                    font: center.settings.popupSmallFont
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                }
-                            }
-                        }
-
-                        // ── Quick filter ─────────────────────────────────
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            Layout.topMargin: 8
-                            Layout.bottomMargin: 2
-                            visible: bluetooth.radioOn && (bluetooth.devices.count + bluetooth.nearby.count) > 6
-                            height: 32
-                            radius: 10
-                            color: center.settings.controlColor
-                            border.width: 1
-                            border.color: btSearchField.activeFocus
-                                ? center.settings.accentColor
-                                : center.settings.controlBorderColor
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 4
-                                spacing: 6
-
-                                Glyph {
-                                    text: center.settings.icons.search
-                                    color: center.settings.popupTertiaryTextColor
-                                    font.pixelSize: 14
-                                }
-
-                                TextInput {
-                                    id: btSearchField
-
-                                    Layout.fillWidth: true
-                                    text: center.btFilter
-                                    font: center.settings.popupSmallFont
-                                    color: center.settings.popupTextColor
-                                    clip: true
-                                    selectByMouse: true
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    onTextChanged: center.btFilter = text
-
-                                    Text {
-                                        anchors.fill: parent
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: qsTr("Filter devices…")
-                                        color: center.settings.popupTertiaryTextColor
-                                        font: center.settings.popupSmallFont
-                                        visible: btSearchField.text === ""
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        acceptedButtons: Qt.LeftButton
-                                        cursorShape: Qt.IBeamCursor
-                                        onPressed: mouse => {
-                                            drawer.open(true)
-                                            mouse.accepted = false
-                                        }
-                                    }
-                                }
-
-                                IconButton {
-                                    visible: center.btFilter !== ""
-                                    glyph: center.settings.icons.cancel
-                                    iconSize: 12
-                                    boxSize: 24
-                                    tip: qsTr("Clear filter")
-                                    onClicked: {
-                                        center.btFilter = ""
-                                        btSearchField.text = ""
-                                    }
-                                }
-                            }
-                        }
-
-                        // ── Empty / disabled state ───────────────────────
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: !bluetooth.radioOn || (bluetooth.devices.count === 0 && bluetooth.nearby.count === 0)
-
-                            Column {
-                                anchors.centerIn: parent
-                                width: Math.min(parent.width - 40, 260)
-                                spacing: 10
-
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 48
-                                    height: 48
-                                    radius: 24
-                                    color: center.settings.controlColor
-
-                                    Glyph {
-                                        anchors.centerIn: parent
-                                        text: !bluetooth.radioOn
-                                            ? center.settings.icons.bluetoothDisabled
-                                            : center.settings.icons.bluetooth
-                                        color: center.settings.popupSecondaryTextColor
-                                        font.pixelSize: 22
-                                    }
-                                }
-
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    text: !bluetooth.radioOn
-                                        ? qsTr("Bluetooth is turned off")
-                                        : bluetooth.busy
-                                            ? qsTr("Scanning for devices…")
-                                            : qsTr("No devices found")
-                                    color: center.settings.popupTextColor
-                                    font: center.settings.popupCardTitleFont
-                                }
-
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    text: !bluetooth.radioOn
-                                        ? qsTr("Turn on Bluetooth to connect to headphones, keyboards, and other devices.")
-                                        : bluetooth.busy
-                                            ? qsTr("Make sure your device is in pairing mode.")
-                                            : qsTr("Put your accessory in pairing mode and scan again.")
-                                    color: center.settings.popupSecondaryTextColor
-                                    font: center.settings.popupSmallFont
-                                }
-
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    visible: !bluetooth.radioOn || !bluetooth.busy
-                                    width: btActionBtnLabel.implicitWidth + 28
-                                    height: 32
-                                    radius: 16
-                                    color: btActionBtnArea.containsMouse
-                                        ? Qt.alpha(center.settings.accentColor, 0.88)
-                                        : center.settings.accentColor
-                                    scale: btActionBtnArea.pressed ? 0.94 : 1
-
-                                    Behavior on scale {
-                                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                    }
-
-                                    Text {
-                                        id: btActionBtnLabel
-
-                                        anchors.centerIn: parent
-                                        text: !bluetooth.radioOn ? qsTr("Turn on Bluetooth") : qsTr("Scan for devices")
-                                        color: center.settings.onAccentColor
-                                        font: center.settings.popupSmallFont
-                                    }
-
-                                    MouseArea {
-                                        id: btActionBtnArea
-
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (!bluetooth.radioOn) {
-                                                ControlBus.setBtPending(true)
-                                                bluetooth.setRadio(true)
-                                            } else {
-                                                bluetooth.scan()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ── Device lists ─────────────────────────────────
-                        Flickable {
-                            id: btScroll
-
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            visible: bluetooth.radioOn && (bluetooth.devices.count > 0 || bluetooth.nearby.count > 0)
-                            clip: true
-                            contentWidth: width
-                            contentHeight: btColumn.implicitHeight + 16
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            ScrollBar.vertical: ScrollBar {
-                                policy: ScrollBar.AsNeeded
-                            }
-
-                            ColumnLayout {
-                                id: btColumn
-
-                                x: 10
-                                y: 8
-                                width: Math.max(0, btScroll.width - 20)
-                                spacing: 6
-
-                                // ── Connected devices ────────────────────
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 2
-                                    Layout.leftMargin: 4
-                                    visible: bluetooth.connected.length > 0
-                                    text: qsTr("CONNECTED")
-                                    textFormat: Text.PlainText
-                                    color: center.settings.popupTertiaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-
-                                Repeater {
-                                    model: bluetooth.devices
-
-                                    delegate: Rectangle {
-                                        id: btConnectedRow
-
-                                        required property string address
-                                        required property string name
-                                        required property string kind
-                                        required property bool connected
-                                        required property bool known
-                                        required property int battery
-                                        required property bool canConnect
-
-                                        readonly property bool isPending: bluetooth.pending === address
-                                        readonly property bool matchesFilter: center.btFilter.trim() === ""
-                                            || name.toLowerCase().indexOf(center.btFilter.trim().toLowerCase()) !== -1
-
-                                        Layout.fillWidth: true
-                                        visible: connected && matchesFilter
-                                        implicitHeight: btConnContent.implicitHeight + 18
-                                        radius: 14
-                                        color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.16 : 0.10)
-                                        border.width: 1
-                                        border.color: Qt.alpha(center.settings.accentColor, 0.35)
-
-                                        RowLayout {
-                                            id: btConnContent
-
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 10
-
-                                            Rectangle {
-                                                Layout.preferredWidth: 36
-                                                Layout.preferredHeight: 36
-                                                radius: 11
-                                                color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.24 : 0.16)
-
-                                                Glyph {
-                                                    anchors.centerIn: parent
-                                                    text: center.bluetoothKindIcon(btConnectedRow.kind)
-                                                    color: center.settings.accentColor
-                                                    font.pixelSize: 18
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: btConnectedRow.name
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: center.settings.popupTextColor
-                                                    font: center.settings.popupCardTitleFont
-                                                }
-
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 6
-
-                                                    Text {
-                                                        textFormat: Text.PlainText
-                                                        elide: Text.ElideRight
-                                                        color: center.settings.accentColor
-                                                        font.family: center.settings.popupFont.family
-                                                        font.pixelSize: 11
-                                                        text: btConnectedRow.isPending
-                                                            ? qsTr("Disconnecting…")
-                                                            : qsTr("Connected · %1").arg(center.bluetoothKindLabel(btConnectedRow.kind))
-                                                    }
-
-                                                    Rectangle {
-                                                        visible: btConnectedRow.battery >= 0
-                                                        Layout.preferredWidth: btConnBatRow.implicitWidth + 10
-                                                        Layout.preferredHeight: 18
-                                                        radius: 9
-                                                        color: btConnectedRow.battery <= 20
-                                                            ? Qt.alpha(center.settings.errorColor, 0.18)
-                                                            : Qt.alpha(center.settings.popupTextColor, center.theme.dark ? 0.10 : 0.08)
-
-                                                        Row {
-                                                            id: btConnBatRow
-
-                                                            anchors.centerIn: parent
-                                                            spacing: 2
-
-                                                            Glyph {
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                text: btConnectedRow.battery <= 15 ? "battery_0_bar"
-                                                                    : btConnectedRow.battery <= 35 ? "battery_2_bar"
-                                                                    : btConnectedRow.battery <= 65 ? "battery_4_bar"
-                                                                    : btConnectedRow.battery <= 90 ? "battery_6_bar" : "battery_full"
-                                                                color: btConnectedRow.battery <= 20
-                                                                    ? center.settings.errorColor
-                                                                    : center.settings.popupSecondaryTextColor
-                                                                font.pixelSize: 11
-                                                            }
-
-                                                            Text {
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                text: qsTr("%1%").arg(btConnectedRow.battery)
-                                                                color: btConnectedRow.battery <= 20
-                                                                    ? center.settings.errorColor
-                                                                    : center.settings.popupSecondaryTextColor
-                                                                font: center.settings.popupMetaFont
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                Layout.preferredWidth: btDiscLabel.implicitWidth + 18
-                                                Layout.preferredHeight: 28
-                                                radius: 14
-                                                opacity: btConnectedRow.isPending ? 0.5 : 1
-                                                color: btDiscArea.containsMouse && !btConnectedRow.isPending
-                                                    ? center.settings.controlHoverColor
-                                                    : center.settings.controlColor
-                                                border.width: 1
-                                                border.color: center.settings.controlBorderColor
-                                                scale: btDiscArea.pressed && !btConnectedRow.isPending ? 0.94 : 1
-
-                                                Behavior on scale {
-                                                    NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                                }
-
-                                                Text {
-                                                    id: btDiscLabel
-
-                                                    anchors.centerIn: parent
-                                                    text: btConnectedRow.isPending ? qsTr("Working…") : qsTr("Disconnect")
-                                                    color: center.settings.popupTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.Medium
-                                                }
-
-                                                MouseArea {
-                                                    id: btDiscArea
-
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    enabled: !btConnectedRow.isPending
-                                                    onClicked: bluetooth.disconnectDevice(btConnectedRow.address)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // ── Paired (disconnected) devices ────────
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: bluetooth.connected.length > 0 ? 6 : 2
-                                    Layout.leftMargin: 4
-                                    visible: bluetooth.devices.count > bluetooth.connected.length
-                                    text: qsTr("PAIRED DEVICES")
-                                    textFormat: Text.PlainText
-                                    color: center.settings.popupTertiaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-
-                                Repeater {
-                                    model: bluetooth.devices
-
-                                    delegate: Rectangle {
-                                        id: btRow
-
-                                        required property string address
-                                        required property string name
-                                        required property string kind
-                                        required property bool connected
-                                        required property bool known
-                                        required property int battery
-                                        required property bool canConnect
-
-                                        readonly property bool isPending: bluetooth.pending === address
-                                        readonly property bool matchesFilter: center.btFilter.trim() === ""
-                                            || name.toLowerCase().indexOf(center.btFilter.trim().toLowerCase()) !== -1
-
-                                        Layout.fillWidth: true
-                                        visible: !connected && matchesFilter
-                                        implicitHeight: btPairedContent.implicitHeight + 14
-                                        radius: 12
-                                        color: btArea.containsMouse
-                                            ? center.settings.popupHoverColor
-                                            : center.settings.popupCardColor
-                                        border.width: 1
-                                        border.color: btArea.containsMouse
-                                            ? center.settings.controlBorderColor
-                                            : center.settings.popupCardBorderColor
-
-                                        Behavior on color {
-                                            ColorAnimation { duration: 150 }
-                                        }
-
-                                        MouseArea {
-                                            id: btArea
-
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            enabled: !btRow.isPending
-                                            onClicked: {
-                                                if (btRow.canConnect)
-                                                    bluetooth.connectDevice(btRow.address)
-                                                else
-                                                    center.openUrl("ms-settings:bluetooth")
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            id: btPairedContent
-
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 10
-
-                                            Rectangle {
-                                                Layout.preferredWidth: 32
-                                                Layout.preferredHeight: 32
-                                                radius: 10
-                                                color: center.settings.controlColor
-
-                                                Glyph {
-                                                    anchors.centerIn: parent
-                                                    text: center.bluetoothKindIcon(btRow.kind)
-                                                    color: btRow.isPending ? center.settings.accentColor : center.settings.popupTextColor
-                                                    font.pixelSize: 16
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 1
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: btRow.name
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: btRow.isPending ? center.settings.accentColor : center.settings.popupTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 13
-                                                    font.weight: Font.Medium
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: btRow.isPending ? center.settings.accentColor : center.settings.popupTertiaryTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 11
-                                                    text: btRow.isPending
-                                                        ? qsTr("Connecting…")
-                                                        : center.bluetoothKindLabel(btRow.kind)
-                                                            + (btRow.battery >= 0 ? qsTr(" · %1%").arg(btRow.battery) : "")
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                Layout.preferredWidth: btConnectLabel.implicitWidth + 16
-                                                Layout.preferredHeight: 26
-                                                radius: 13
-                                                color: btRow.isPending
-                                                    ? Qt.alpha(center.settings.accentColor, 0.16)
-                                                    : btArea.containsMouse
-                                                        ? center.settings.accentColor
-                                                        : center.settings.controlColor
-                                                border.width: btArea.containsMouse && !btRow.isPending ? 0 : 1
-                                                border.color: center.settings.controlBorderColor
-
-                                                Text {
-                                                    id: btConnectLabel
-
-                                                    anchors.centerIn: parent
-                                                    text: btRow.isPending
-                                                        ? qsTr("Connecting…")
-                                                        : btRow.canConnect ? qsTr("Connect") : qsTr("Settings")
-                                                    color: btRow.isPending
-                                                        ? center.settings.accentColor
-                                                        : btArea.containsMouse
-                                                            ? center.settings.onAccentColor
-                                                            : center.settings.popupSecondaryTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.Medium
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // ── Nearby (unpaired) devices ────────────
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: bluetooth.devices.count > 0 ? 6 : 2
-                                    Layout.leftMargin: 4
-                                    visible: bluetooth.nearby.count > 0
-                                    text: qsTr("NEARBY DEVICES")
-                                    textFormat: Text.PlainText
-                                    color: center.settings.popupTertiaryTextColor
-                                    font: center.settings.popupMetaFont
-                                }
-
-                                Repeater {
-                                    model: bluetooth.nearby
-
-                                    delegate: Rectangle {
-                                        id: nearbyRow
-
-                                        required property string address
-                                        required property string name
-                                        required property string kind
-                                        required property bool connected
-                                        required property bool known
-                                        required property int battery
-                                        required property bool canConnect
-
-                                        readonly property bool isPending: bluetooth.pending === address
-                                        readonly property string displayName: name !== "" ? name : address
-                                        readonly property bool matchesFilter: center.btFilter.trim() === ""
-                                            || displayName.toLowerCase().indexOf(center.btFilter.trim().toLowerCase()) !== -1
-
-                                        Layout.fillWidth: true
-                                        visible: matchesFilter
-                                        implicitHeight: btNearbyContent.implicitHeight + 14
-                                        radius: 12
-                                        color: nearbyArea.containsMouse
-                                            ? center.settings.popupHoverColor
-                                            : center.settings.popupCardColor
-                                        border.width: 1
-                                        border.color: nearbyArea.containsMouse
-                                            ? center.settings.controlBorderColor
-                                            : center.settings.popupCardBorderColor
-
-                                        Behavior on color {
-                                            ColorAnimation { duration: 150 }
-                                        }
-
-                                        MouseArea {
-                                            id: nearbyArea
-
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            enabled: !nearbyRow.isPending
-                                            onClicked: {
-                                                if (nearbyRow.canConnect)
-                                                    bluetooth.connectDevice(nearbyRow.address)
-                                                else
-                                                    center.openUrl("ms-settings:bluetooth")
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            id: btNearbyContent
-
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 10
-
-                                            Rectangle {
-                                                Layout.preferredWidth: 32
-                                                Layout.preferredHeight: 32
-                                                radius: 10
-                                                color: center.settings.controlColor
-
-                                                Glyph {
-                                                    anchors.centerIn: parent
-                                                    text: center.bluetoothKindIcon(nearbyRow.kind)
-                                                    color: nearbyRow.isPending ? center.settings.accentColor : center.settings.popupTextColor
-                                                    font.pixelSize: 16
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 1
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: nearbyRow.displayName
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: nearbyRow.isPending ? center.settings.accentColor : center.settings.popupTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 13
-                                                    font.weight: Font.Medium
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    textFormat: Text.PlainText
-                                                    elide: Text.ElideRight
-                                                    color: nearbyRow.isPending ? center.settings.accentColor : center.settings.popupTertiaryTextColor
-                                                    font.family: center.settings.popupFont.family
-                                                    font.pixelSize: 11
-                                                    text: nearbyRow.isPending
-                                                        ? qsTr("Pairing…")
-                                                        : qsTr("Ready to pair · %1").arg(center.bluetoothKindLabel(nearbyRow.kind))
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                Layout.preferredWidth: pairPillRow.implicitWidth + 14
-                                                Layout.preferredHeight: 26
-                                                radius: 13
-                                                color: nearbyRow.isPending
-                                                    ? Qt.alpha(center.settings.accentColor, 0.16)
-                                                    : nearbyArea.containsMouse
-                                                        ? center.settings.accentColor
-                                                        : center.settings.controlColor
-                                                border.width: nearbyArea.containsMouse && !nearbyRow.isPending ? 0 : 1
-                                                border.color: center.settings.controlBorderColor
-
-                                                Row {
-                                                    id: pairPillRow
-
-                                                    anchors.centerIn: parent
-                                                    spacing: 3
-
-                                                    Glyph {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        visible: !nearbyRow.isPending
-                                                        text: center.settings.icons.plus
-                                                        color: nearbyArea.containsMouse
-                                                            ? center.settings.onAccentColor
-                                                            : center.settings.popupSecondaryTextColor
-                                                        font.pixelSize: 12
-                                                    }
-
-                                                    Text {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: nearbyRow.isPending ? qsTr("Pairing…") : qsTr("Pair")
-                                                        color: nearbyRow.isPending
-                                                            ? center.settings.accentColor
-                                                            : nearbyArea.containsMouse
-                                                                ? center.settings.onAccentColor
-                                                                : center.settings.popupSecondaryTextColor
-                                                        font.family: center.settings.popupFont.family
-                                                        font.pixelSize: 11
-                                                        font.weight: Font.Medium
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                BluetoothPage {
+                    center: center
+                    pageHost: pageHost
+                    bluetooth: bluetooth
                 }
 
                 // The little dropdown menus the header and sliders raise

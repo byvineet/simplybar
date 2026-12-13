@@ -1,15 +1,13 @@
 import QtQuick
 import Yasb.Bar
 
-// ─────────────────────────────────────────────────────────────
 // EdgeBar — the thin, fully transparent strip a bar draws along
 // a side edge of the screen. Nothing is painted here; its only
 // job is to host the widgets that own the edge. The right-edge
 // strip carries the control center (widgets/controlcenter):
 // resting the pointer anywhere on the strip grows the panel out
 // of the screen's edge, with the curves and the spring that the
-// rest of the bar family uses (layouts/YasbIslandDrawer.qml).
-// ─────────────────────────────────────────────────────────────
+// rest of the bar family uses (layouts/IslandDrawer.qml).
 Bar {
     id: edge
 

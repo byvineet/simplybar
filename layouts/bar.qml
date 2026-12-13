@@ -1,29 +1,13 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Controls
+import Yasb
 import Yasb.Bar
+import Yasb.Common
 import "../widgets/bus"
 
-// ─────────────────────────────────────────────────────────────
-// Premium IslandBar — floating flat-glass islands (v9 refresh)
-//
-// • Every slot's widgets sit together on one glass island that
-//   extends 10px past its first and last widget.
-// • railHeight 0 = no connecting rail: clean, floating pills.
-// • edgeRadius makes the end islands curve into the screen sides.
-// • Flat single-tone fill (no gradients, no tints), tuned for
-//   zero-blur legibility; a 320ms colour cross-fade keeps
-//   recolouring buttery when the wallpaper or Windows accent
-//   changes.
-// • Radius family is intentionally consistent: islands 18 / drawers 22 /
-//   cards 14 / compact controls 12.
-// • The bar's one shared Popout panel (below) serves every
-//   widget: Clock (calendar), Weather (forecast), Media (player),
-//   Battery (charge card) and the control-center pill — all with
-//   the same spring and a simple rounded card with fine border stems.
-// • Widgets can be moved between slots and switched off at runtime
-//   from Settings → Widgets → Bar Layout. The bar keeps each
-//   widget's live instance (and its state) and simply re-parents
-//   it into its slot, in the order config.yaml declares.
-// ─────────────────────────────────────────────────────────────
+// SimplyBar IslandBar
 IslandBar {
     id: bar
 
@@ -39,26 +23,16 @@ IslandBar {
 
     // Connected top rail + floating-bottom islands
     railHeight: 5
-    radius: 18
+    radius: ControlBus.barRadius
     edgeRadius: 0
 
     // Breathing room that matches the rest of the premium set
     padding: 12
     spacing: 6
 
-    // ─────────────────────────────────────────────────────────────
-    // widget that declares `property Component popout` grows the panel
-    // out of the bar beside it while the pointer rests on the widget —
-    // contents sliding out from behind the bar, a spring squashing and
-    // stretching it along its motion, while border stems align the
-    // rounded card to its source widget. A
-    // widget with a `fullPopout` grows into it while a click pins it.
-    // ─────────────────────────────────────────────────────────────
+    // Shared Popout Panel
     property Popout popout: Popout { bar: bar }
 
-    // The widget with a popout at a point in the window, or null. A widget
-    // can list `popoutParts`, items with a popout of their own, such as
-    // each icon of a group; the panel then shows the part under the pointer
     function popoutWidgetAt(position: point): Item {
         for (const slot of (bar.slots ?? [])) {
             // A slot can lose its contents while the bar reloads
@@ -79,16 +53,8 @@ IslandBar {
         return null
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Runtime widget placement. The host builds each slot's widgets
-    // once from config.yaml; Settings can move each live instance between
-    // Left, Center and Right while config.yaml order stays unchanged.
-    // ─────────────────────────────────────────────────────────────
+    // Runtime Widget Placement
 
-    // Every widget on this bar, in config.yaml order grouped by slot,
-    // with the slot the config placed it in. Slots are walked in the
-    // bar's natural left-center-right order, not the order they happened
-    // to finish building in.
     function configWidgets(): var {
         const rows = []
         const bySlot = context.widgets ?? ({})
@@ -197,5 +163,175 @@ IslandBar {
                 bar.popout.hoveredWidget = null
         }
         onPointChanged: bar.popout.hoveredWidget = hovered ? bar.popoutWidgetAt(point.scenePosition) : null
+    }
+
+    // Native YASB 3.0 bar contextMenu using PopupWindow and bar.context
+    contextMenu: Component {
+        PopupWindow {
+            id: barMenu
+
+            required property point position
+            required property rect area
+
+            readonly property real menuX: Math.max(
+                area.x,
+                Math.min(bar.edge === "right" ? position.x - menu.width : position.x, area.x + area.width - menu.width)
+            )
+            readonly property real menuY: Math.max(
+                area.y,
+                Math.min(bar.edge === "bottom" ? position.y - menu.implicitHeight : position.y, area.y + area.height - menu.implicitHeight)
+            )
+
+            flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+            color: "transparent"
+            x: menuX + menu.leftInset
+            y: menuY + menu.topInset
+            width: menu.width - menu.leftInset - menu.rightInset
+            height: menu.implicitHeight - menu.topInset - menu.bottomInset
+
+            Component.onCompleted: {
+                show()
+                requestActivate()
+                menu.open()
+            }
+
+            onActiveChanged: {
+                if (!active)
+                    close()
+            }
+
+            onVisibleChanged: {
+                if (!visible)
+                    destroy()
+            }
+
+            Process {
+                id: taskManager
+                command: "taskmgr"
+            }
+
+            component ActionItem: MenuItem {
+                id: actionItem
+
+                required property string glyph
+                property int iconSize: 15
+                leftPadding: mirrored ? 12 : Math.max(34, iconSize + 18)
+                rightPadding: mirrored ? Math.max(34, iconSize + 18) : 12
+
+                Text {
+                    x: actionItem.mirrored ? actionItem.width - width - 10 : 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: actionItem.glyph
+                    font.family: bar.theme.bar.iconFont.family
+                    font.weight: bar.theme.bar.iconFont.weight
+                    font.variableAxes: bar.theme.bar.iconFont.variableAxes
+                    font.pixelSize: actionItem.iconSize
+                    color: actionItem.highlighted ? bar.theme.colors.accent : actionItem.palette.text
+                    Accessible.ignored: true
+                }
+            }
+
+            Menu {
+                id: menu
+
+                font: bar.theme.menu.font
+                palette.text: bar.theme.colors.text
+                topInset: 0
+                leftInset: 0
+                rightInset: 0
+                bottomInset: 0
+
+                background: Rectangle {
+                    implicitWidth: 215
+                    radius: bar.theme.menu.radius
+                    color: bar.theme.menu.background
+                    border.width: 1
+                    border.color: bar.theme.menu.border
+                }
+
+                popupType: Popup.Item
+                enter: Transition {
+                    ParallelAnimation {
+                        NumberAnimation {
+                            property: "opacity"
+                            from: 0
+                            to: 1
+                            duration: bar.theme.menu.openDuration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: ControlBus.motionFadeInCurve
+                        }
+                        NumberAnimation {
+                            property: "scale"
+                            from: 0.96
+                            to: 1
+                            duration: bar.theme.menu.openDuration
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+                exit: Transition {
+                    ParallelAnimation {
+                        NumberAnimation {
+                            property: "opacity"
+                            from: 1
+                            to: 0
+                            duration: Math.max(90, Math.round(bar.theme.menu.openDuration * ControlBus.motionExitScale))
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: ControlBus.motionFadeOutCurve
+                        }
+                        NumberAnimation {
+                            property: "scale"
+                            from: 1
+                            to: 0.96
+                            duration: Math.max(90, Math.round(bar.theme.menu.openDuration * ControlBus.motionExitScale))
+                            easing.type: Easing.InCubic
+                        }
+                    }
+                }
+                x: -leftInset
+                y: -topInset
+                onClosed: barMenu.close()
+
+                ActionItem {
+                    glyph: "monitoring"
+                    text: qsTr("Task Manager")
+                    onTriggered: taskManager.start()
+                }
+
+                ActionItem {
+                    glyph: "folder_open"
+                    text: qsTr("Open Config Folder")
+                    onTriggered: Qt.openUrlExternally(Qt.resolvedUrl("../"))
+                }
+
+                MenuSeparator {}
+
+                ActionItem {
+                    glyph: "settings"
+                    text: qsTr("SimplyBar Settings")
+                    onTriggered: ControlBus.openSettings("general")
+                }
+
+                ActionItem {
+                    glyph: "auto_awesome"
+                    text: qsTr("Setup Wizard")
+                    onTriggered: ControlBus.openOnboarding()
+                }
+
+                MenuSeparator {}
+                
+                ActionItem {
+                    glyph: "refresh"
+                    text: qsTr("Reload Bar")
+                    onTriggered: bar.context.reload()
+                }
+
+                ActionItem {
+                    glyph: "close"
+                    text: qsTr("Exit")
+                    onTriggered: bar.context.exit()
+                }
+            }
+        }
     }
 }

@@ -6,14 +6,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
+import "../../layouts"
 import "../bus"
 
-// Premium Battery — flat pill, status colours.
-// Hover grows the COMPACT charge card out of the bar in the shared
-// popout panel (layouts/Popout.qml): the ring, the level bar. A click
-// grows the full battery panel out of the bar under the widget
-// (layouts/YasbIslandDrawer.qml) — the big ring, the level with its
-// health line, and the way into Windows' power settings.
 Item {
     id: root
     required property BarBase bar
@@ -22,6 +17,75 @@ Item {
     readonly property bool present: battery.available
     readonly property int percent: battery.data.percent
     readonly property bool charging: battery.data.charging
+    readonly property real healthPct: Number(battery.data.health ?? 0)
+    readonly property int cycleCount: Number(battery.data.cycleCount ?? 0)
+    readonly property real powerRateW: Math.abs(Number(battery.data.rate ?? 0))
+    readonly property real voltageV: Number(battery.data.voltage ?? 0)
+    readonly property bool suppressPopout: batteryDrawer.shown
+
+    readonly property string powerModeScriptPath: FileStore.resolve(Qt.resolvedUrl("power-mode.ps1"))
+    property string activePowerMode: "balanced"
+    property bool powerModeSupported: true
+    property bool powerModeApplying: false
+
+    function refreshPowerMode(): void {
+        if (!powerModeScriptPath || powerModeReader.running || powerModeApplying)
+            return
+        powerModeReader.command = [
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+            "-File", powerModeScriptPath, "-Action", "get"
+        ]
+        powerModeReader.run()
+    }
+
+    function setWindowsPowerMode(modeId: string): void {
+        const clean = String(modeId || "balanced").toLowerCase()
+        if (clean === activePowerMode || powerModeApplying)
+            return
+        activePowerMode = clean
+        if (!powerModeScriptPath)
+            return
+        powerModeApplying = true
+        powerModeSetter.command = [
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+            "-File", powerModeScriptPath, "-Action", "set", "-Mode", clean
+        ]
+        powerModeSetter.run()
+    }
+
+    Process {
+        id: powerModeReader
+        onFinished: {
+            try {
+                const parsed = JSON.parse(String(output || "").trim())
+                if (parsed && parsed.mode)
+                    root.activePowerMode = String(parsed.mode).toLowerCase()
+                if (parsed && parsed.supported !== undefined)
+                    root.powerModeSupported = Boolean(parsed.supported)
+            } catch (e) { }
+        }
+    }
+
+    Process {
+        id: powerModeSetter
+        onFinished: {
+            root.powerModeApplying = false
+            try {
+                const parsed = JSON.parse(String(output || "").trim())
+                if (parsed && parsed.mode)
+                    root.activePowerMode = String(parsed.mode).toLowerCase()
+            } catch (e) { }
+        }
+        onFailed: root.powerModeApplying = false
+    }
+
+    Hotkey {
+        keys: (ControlBus.batteryEnabled && root.present) ? ControlBus.batteryHotkey.trim() : ""
+        onActivated: batteryDrawer.toggle()
+    }
+
+    Component.onDestruction: batteryDrawer.hide()
+
     readonly property color stateColorIcon: charging ? theme.colors.success
         : percent <= ControlBus.batteryCriticalThreshold ? theme.colors.critical
         : percent <= ControlBus.batteryLowThreshold ? theme.colors.warning
@@ -30,6 +94,10 @@ Item {
         : percent <= ControlBus.batteryCriticalThreshold ? theme.colors.critical
         : percent <= ControlBus.batteryLowThreshold ? theme.colors.warning
         : root.accentColor
+    readonly property color healthColor: healthPct <= 0 ? theme.colors.textSecondary
+        : healthPct >= 80 ? theme.colors.success
+        : healthPct >= 60 ? theme.colors.warning
+        : theme.colors.critical
     readonly property color accentColor: theme.colors.accent
 
     implicitWidth: (ControlBus.batteryEnabled && present) ? Math.round(row.implicitWidth + 20) : 0
@@ -67,11 +135,6 @@ Item {
         return `${Math.max(1, mins)}m`
     }
 
-    // The shared popout panel on the bar
-    readonly property var popoutPanel: bar.popout ?? null
-
-    // Warn once at each configured threshold during a discharge cycle.
-    // Re-arm after the battery has recovered above the configured low threshold.
     property int lastLowBatteryAlert: 0
 
     Process { id: lowBatteryToast }
@@ -147,7 +210,6 @@ Item {
         color: "transparent"
         border.width: 0
         scale: area.pressed ? 0.96 : 1.0
-        Behavior on color { ColorAnimation { duration: 150 } }
         Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
         Row {
@@ -163,7 +225,6 @@ Item {
                 color: root.stateColorIcon
                 font.family: root.theme.bar.iconFont.family
                 font.pixelSize: root.theme.bar.iconFont.pixelSize
-                Behavior on color { ColorAnimation { duration: 150 } }
 
                 SequentialAnimation on opacity {
                     running: root.charging
@@ -182,7 +243,6 @@ Item {
                 font.family: root.theme.bar.font.family
                 font.pixelSize: root.theme.bar.font.pixelSize
                 font.weight: Font.Medium
-                Behavior on color { ColorAnimation { duration: 150 } }
             }
         }
 
@@ -190,19 +250,22 @@ Item {
             id: area
             anchors.fill: parent
             hoverEnabled: true
-            acceptedButtons: Qt.MiddleButton
-            onClicked: Qt.openUrlExternally("ms-settings:powersleep")
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.MiddleButton)
+                    Qt.openUrlExternally("ms-settings:powersleep")
+                else
+                    batteryDrawer.toggle()
+            }
         }
     }
 
-    // ─────────────────────────────────────────
-    // THE POPOUT — the compact charge card in the bar's shared panel
-    // ─────────────────────────────────────────
+    // THE POPOUT — compact hover card in the bar's shared panel
     property Component popout: Component {
         ColumnLayout {
             spacing: 8
 
-            // The charge in a small ring
             Item {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: 2
@@ -278,6 +341,344 @@ Item {
                 font.family: root.theme.popup.font.family
                 font.pixelSize: 11
                 font.weight: Font.Medium
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.healthPct > 0
+                text: root.powerRateW > 0.05
+                    ? qsTr("Health %1% · %2 W").arg(Math.round(root.healthPct)).arg(root.powerRateW.toFixed(1))
+                    : qsTr("Health %1%").arg(Math.round(root.healthPct))
+                color: root.theme.colors.textTertiary
+                font.family: root.theme.popup.font.family
+                font.pixelSize: 10
+            }
+        }
+    }
+
+    // CLICK DRAWER — Health metrics + Power Mode toggle (closes on outside click)
+    IslandDrawer {
+        id: batteryDrawer
+
+        bar: root.bar
+        anchorItem: root
+        edge: root.bar.edge
+        align: "center"
+        padding: 16
+        cornerRadius: root.theme.popup.radius
+
+        onShownChanged: {
+            if (shown)
+                root.refreshPowerMode()
+        }
+
+        Item {
+            implicitWidth: 250
+            implicitHeight: batteryCol.implicitHeight
+
+            ColumnLayout {
+                id: batteryCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                spacing: 10
+
+            // Charge hero card
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: Math.max(84, heroRow.implicitHeight + 24)
+                radius: 15
+                color: root.theme.colors.card
+                border.width: 1
+                border.color: root.theme.colors.cardBorder
+
+                RowLayout {
+                    id: heroRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 12
+
+                    Item {
+                        implicitWidth: 60
+                        implicitHeight: 60
+
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            smooth: true
+
+                            ShapePath {
+                                fillColor: "transparent"
+                                strokeColor: Qt.alpha(root.theme.colors.text, 0.12)
+                                strokeWidth: 5
+                                capStyle: ShapePath.RoundCap
+
+                                PathAngleArc {
+                                    centerX: 30
+                                    centerY: 30
+                                    radiusX: 27
+                                    radiusY: 27
+                                    startAngle: -90
+                                    sweepAngle: 360
+                                }
+                            }
+
+                            ShapePath {
+                                fillColor: "transparent"
+                                strokeColor: root.charging ? root.theme.colors.accent : root.stateColorPopup
+                                strokeWidth: 5
+                                capStyle: ShapePath.RoundCap
+
+                                PathAngleArc {
+                                    centerX: 30
+                                    centerY: 30
+                                    radiusX: 27
+                                    radiusY: 27
+                                    startAngle: -90
+                                    sweepAngle: Math.max(0.5, 360 * Math.max(0, Math.min(100, root.percent)) / 100)
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.percent + "%"
+                            color: root.theme.colors.text
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: root.charging ? qsTr("Charging") : qsTr("Discharging")
+                            color: root.theme.colors.text
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: root.timeRemainingText !== ""
+                                ? (root.charging
+                                    ? qsTr("%1 until full").arg(root.timeRemainingText)
+                                    : qsTr("%1 remaining").arg(root.timeRemainingText))
+                                : (root.charging ? qsTr("Plugged in") : qsTr("Estimating time..."))
+                            color: root.theme.colors.textSecondary
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    SbIconButton {
+                        theme: root.theme
+                        Layout.alignment: Qt.AlignTop
+                        glyph: "tune"
+                        iconSize: 15
+                        boxSize: 28
+                        cornerRadius: 14
+                        tip: qsTr("Windows Power settings")
+                        iconColor: root.theme.colors.textSecondary
+                        onClicked: {
+                            batteryDrawer.close()
+                            Qt.openUrlExternally("ms-settings:powersleep")
+                        }
+                    }
+                }
+            }
+
+            // Battery Health Metrics (2x2 grid)
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 8
+
+                component HealthMetricCard: Rectangle {
+                    id: metricCard
+                    property string label: ""
+                    property string valueText: "—"
+                    property color valueColor: root.theme.colors.text
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    radius: 13
+                    color: root.theme.colors.card
+                    border.width: 1
+                    border.color: root.theme.colors.cardBorder
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 2
+
+                        Text {
+                            text: metricCard.label
+                            color: root.theme.colors.textTertiary
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 10
+                        }
+
+                        Text {
+                            text: metricCard.valueText
+                            color: metricCard.valueColor
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+
+                HealthMetricCard {
+                    label: qsTr("Battery Health")
+                    valueText: root.healthPct > 0 ? `${root.healthPct.toFixed(1)}%` : "—"
+                    valueColor: root.healthColor
+                }
+
+                HealthMetricCard {
+                    label: qsTr("Cycle Count")
+                    valueText: root.cycleCount > 0 ? String(root.cycleCount) : "—"
+                }
+
+                HealthMetricCard {
+                    label: root.charging ? qsTr("Charge Rate") : qsTr("Power Draw")
+                    valueText: root.powerRateW > 0.05 ? `${root.powerRateW.toFixed(1)} W` : "—"
+                }
+
+                HealthMetricCard {
+                    label: qsTr("Voltage")
+                    valueText: root.voltageV > 0 ? `${root.voltageV.toFixed(2)} V` : "—"
+                }
+            }
+
+            // Windows Power Mode Toggle
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Power Mode")
+                        color: root.theme.colors.textSecondary
+                        font.family: root.theme.popup.font.family
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                    }
+
+                    Row {
+                        visible: root.powerModeApplying
+                        spacing: 4
+
+                        SbGlyph {
+                            id: powerApplyGlyph
+                            theme: root.theme
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "progress_activity"
+                            color: root.theme.colors.accent
+                            font.pixelSize: 12
+                            RotationAnimation on rotation {
+                                running: root.powerModeApplying
+                                from: 0
+                                to: 360
+                                duration: 850
+                                loops: Animation.Infinite
+                                onStopped: powerApplyGlyph.rotation = 0
+                            }
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Applying...")
+                            color: root.theme.colors.accent
+                            font.family: root.theme.popup.font.family
+                            font.pixelSize: 10
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    radius: 11
+                    color: root.theme.colors.control
+                    border.width: 1
+                    border.color: root.theme.colors.cardBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 4
+
+                        Repeater {
+                            model: [
+                                { id: "efficiency", label: qsTr("Efficiency"), glyph: "eco" },
+                                { id: "balanced", label: qsTr("Balanced"), glyph: "balance" },
+                                { id: "performance", label: qsTr("Perf"), glyph: "bolt" }
+                            ]
+                            delegate: Rectangle {
+                                id: modeBtn
+                                required property var modelData
+                                readonly property bool selected: root.activePowerMode === modelData.id
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.fillHeight: true
+                                radius: 9
+                                color: selected
+                                    ? Qt.alpha(root.theme.colors.accent, root.theme.dark ? 0.24 : 0.16)
+                                    : (modeArea.containsMouse ? root.theme.colors.hover : "transparent")
+                                border.width: selected ? 1 : 0
+                                border.color: Qt.alpha(root.theme.colors.accent, 0.45)
+
+                                Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    SbGlyph {
+                                        theme: root.theme
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modeBtn.modelData.glyph
+                                        font.family: root.theme.bar.iconFont.family
+                                        font.pixelSize: 13
+                                        color: modeBtn.selected ? root.theme.colors.accent : root.theme.colors.textSecondary
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modeBtn.modelData.label
+                                        font.family: root.theme.popup.font.family
+                                        font.pixelSize: 11
+                                        font.weight: modeBtn.selected ? Font.DemiBold : Font.Medium
+                                        color: modeBtn.selected ? root.theme.colors.accent : root.theme.colors.text
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: modeArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: root.powerModeSupported && !root.powerModeApplying
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.setWindowsPowerMode(modeBtn.modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             }
         }
     }

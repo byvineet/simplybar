@@ -1,8 +1,4 @@
 pragma Singleton
-// The countdown timer and stopwatch every panel shows. Like PomodoroTimer,
-// the state is kept in %LOCALAPPDATA%\YASB, so it carries on through bar
-// reloads, restarts and updates. Times are stored as clock timestamps, so
-// nothing needs writing while a timer runs.
 
 import QtCore as Core
 import QtQuick

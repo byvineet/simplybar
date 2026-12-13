@@ -3,14 +3,12 @@ pragma Singleton
 import QtQuick
 import Yasb
 
-// ─────────────────────────────────────────────────────────────
 // ControlBus — shared state, cross-bar signaling, and centralized
 // user-settings persistence for YASB.
 //
 // User preferences live in %LOCALAPPDATA%\YASB\user-settings.json
 // outside the installation directory so updates never overwrite
 // personal settings.
-// ─────────────────────────────────────────────────────────────
 QtObject {
     id: bus
 
@@ -18,8 +16,9 @@ QtObject {
     readonly property string projectVersion: "2.0.0"
     readonly property int currentConfigVersion: 10
 
-    // ── Cross-bar runtime state ────────────────────────────────
+    // Cross-bar runtime state
     property bool ccOpen: false
+    property bool notesTodoOpen: false
     property bool onboardingOpen: false
     property bool settingsOpen: false
 
@@ -36,7 +35,7 @@ QtObject {
     // Shared Matugen Material You palette
     property var matugenPalette: null
 
-    // ── Centralized persistent user settings ──────────────────
+    // Centralized persistent user settings
     readonly property string settingsFilePath: {
         try {
             return FileStore.resolve("%LOCALAPPDATA%/YASB/user-settings.json")
@@ -96,6 +95,33 @@ QtObject {
     property string batteryCriticalAlertMessage: "Battery is at %1%. Connect your charger now."
     property bool systrayEnabled: true
     property bool controlCenterPillEnabled: true
+    property bool controlCenterEnabled: true
+    property string controlCenterHotkey: "alt+shift+c"
+    property bool simplyEnterEnabled: true
+    property string simplyEnterHotkey: "alt+space"
+    property string simplyEnterSearchEngine: "google"
+    property bool simplyEnterMathEnabled: true
+    property bool simplyEnterCommandsEnabled: true
+    property int simplyEnterWidth: 520
+    property string clockHotkey: ""
+    property string weatherHotkey: ""
+    property string batteryHotkey: ""
+    property string wallpapersHotkey: "alt+e"
+    property bool simplyEnterOpen: false
+    property bool controlCenterOpenOnHover: true
+    property bool controlCenterSourceSelector: true
+    property string controlCenterDndMode: "priority"
+    property bool controlCenterStayOpen: false
+    property int controlCenterWidth: 350
+    property int controlCenterHeight: 0
+    property bool notesTodoEnabled: true
+    property string notesTodoHotkey: "alt+shift+n"
+    property bool notesTodoOpenOnHover: true
+    property bool notesTodoSyncCalendar: true
+    property string notesTodoDefaultTab: "remember"
+    property int notesTodoWidth: 360
+    property int notesTodoHeight: 0
+    property var syncedTodoEvents: []
     property var clockTimeZones: []
     property bool calendarShowWeekNumbers: false
     property int calendarFirstDayOfWeek: -1 // -1 = locale, 0 = Sunday, 1 = Monday
@@ -122,14 +148,9 @@ QtObject {
     property int hotCornersWidth: 10
     property int hotCornersHeight: 12
 
-    // Bar widget placement — which slot (left/center/right) each widget sits
-    // in. An empty map keeps the config.yaml arrangement; the bar layout
-    // moves a widget's live instance between slots when this changes.
-    // Keys are the widget names from config.yaml: weather, clock, media,
-    // systray, battery, statuspill, wallpapers.
     property var barWidgetPositions: ({})
 
-    // ── Shared connectivity ───────────────────────────────────
+    // Shared connectivity
     // One source of truth for every widget, so offline states never depend
     // on each widget noticing on its own. OnlineStatus owns the probe.
     readonly property bool isOnline: OnlineStatus.primary.kind !== "none"
@@ -137,18 +158,18 @@ QtObject {
     signal onlineStatusChanged()
     onIsOnlineChanged: onlineStatusChanged()
 
-    // ── Shared motion tokens ───────────────────────────────────
+    // Shared motion tokens
     // One motion language for every panel that grows out of the bar or a
     // screen edge: an overshooting spatial curve for the reveal, a quick
     // flat fade for the contents, and exits at 70% of the enter tempo on a
     // settle curve. Widgets and drawers reference these so hover cards,
     // the calendar drawer and the Control Center all move as one family.
-    readonly property int motionSpatialDuration: 400
-    readonly property list<real> motionSpatialCurve: [0.38, 1.21, 0.22, 1, 1, 1]
-    readonly property int motionFadeDuration: 220
+    readonly property int motionSpatialDuration: 320
+    readonly property list<real> motionSpatialCurve: [0.22, 1.08, 0.36, 1, 1, 1]
+    readonly property int motionFadeDuration: 180
     readonly property list<real> motionFadeInCurve: [0.2, 0, 0, 1, 1, 1]
     readonly property list<real> motionFadeOutCurve: [0.3, 0, 0.8, 0.15, 1, 1]
-    readonly property real motionExitScale: 0.7
+    readonly property real motionExitScale: 0.68
     // Feedback tempo shared across the bar: hover fades and press scales.
     readonly property int motionHoverDuration: 150
     readonly property int motionPressDuration: 110
@@ -231,6 +252,31 @@ QtObject {
             calendarHolidayCacheCountry: calendarHolidayCacheCountry,
             calendarHolidayCacheUpdatedMs: calendarHolidayCacheUpdatedMs,
             controlCenterPillEnabled: controlCenterPillEnabled,
+            controlCenterEnabled: controlCenterEnabled,
+            controlCenterHotkey: controlCenterHotkey,
+            simplyEnterEnabled: simplyEnterEnabled,
+            simplyEnterHotkey: simplyEnterHotkey,
+            simplyEnterSearchEngine: simplyEnterSearchEngine,
+            simplyEnterMathEnabled: simplyEnterMathEnabled,
+            simplyEnterCommandsEnabled: simplyEnterCommandsEnabled,
+            simplyEnterWidth: simplyEnterWidth,
+            clockHotkey: clockHotkey,
+            weatherHotkey: weatherHotkey,
+            batteryHotkey: batteryHotkey,
+            wallpapersHotkey: wallpapersHotkey,
+            controlCenterOpenOnHover: controlCenterOpenOnHover,
+            controlCenterSourceSelector: controlCenterSourceSelector,
+            controlCenterDndMode: controlCenterDndMode,
+            controlCenterStayOpen: controlCenterStayOpen,
+            controlCenterWidth: controlCenterWidth,
+            controlCenterHeight: controlCenterHeight,
+            notesTodoEnabled: notesTodoEnabled,
+            notesTodoHotkey: notesTodoHotkey,
+            notesTodoOpenOnHover: notesTodoOpenOnHover,
+            notesTodoSyncCalendar: notesTodoSyncCalendar,
+            notesTodoDefaultTab: notesTodoDefaultTab,
+            notesTodoWidth: notesTodoWidth,
+            notesTodoHeight: notesTodoHeight,
             wallpapersEnabled: wallpapersEnabled,
             wallpapersShowInBar: wallpapersShowInBar,
             wallpaperFolder: wallpaperFolder,
@@ -385,6 +431,31 @@ QtObject {
             else
                 calendarHolidayCacheUpdatedMs = 0
             if (typeof parsed.controlCenterPillEnabled === "boolean") controlCenterPillEnabled = parsed.controlCenterPillEnabled
+            if (typeof parsed.controlCenterEnabled === "boolean") controlCenterEnabled = parsed.controlCenterEnabled
+            if (typeof parsed.controlCenterHotkey === "string" && parsed.controlCenterHotkey.trim() !== "") controlCenterHotkey = parsed.controlCenterHotkey.trim().toLowerCase().slice(0, 40)
+            if (typeof parsed.simplyEnterEnabled === "boolean") simplyEnterEnabled = parsed.simplyEnterEnabled
+            if (typeof parsed.simplyEnterHotkey === "string" && parsed.simplyEnterHotkey.trim() !== "") simplyEnterHotkey = parsed.simplyEnterHotkey.trim().toLowerCase().slice(0, 40)
+            if (["google", "duckduckgo", "bing"].includes(parsed.simplyEnterSearchEngine)) simplyEnterSearchEngine = parsed.simplyEnterSearchEngine
+            if (typeof parsed.simplyEnterMathEnabled === "boolean") simplyEnterMathEnabled = parsed.simplyEnterMathEnabled
+            if (typeof parsed.simplyEnterCommandsEnabled === "boolean") simplyEnterCommandsEnabled = parsed.simplyEnterCommandsEnabled
+            if (typeof parsed.simplyEnterWidth === "number") simplyEnterWidth = Math.max(420, Math.min(680, Math.round(parsed.simplyEnterWidth)))
+            if (typeof parsed.clockHotkey === "string") clockHotkey = parsed.clockHotkey.trim().toLowerCase().slice(0, 40)
+            if (typeof parsed.weatherHotkey === "string") weatherHotkey = parsed.weatherHotkey.trim().toLowerCase().slice(0, 40)
+            if (typeof parsed.batteryHotkey === "string") batteryHotkey = parsed.batteryHotkey.trim().toLowerCase().slice(0, 40)
+            if (typeof parsed.wallpapersHotkey === "string" && parsed.wallpapersHotkey.trim() !== "") wallpapersHotkey = parsed.wallpapersHotkey.trim().toLowerCase().slice(0, 40)
+            if (typeof parsed.controlCenterOpenOnHover === "boolean") controlCenterOpenOnHover = parsed.controlCenterOpenOnHover
+            if (typeof parsed.controlCenterSourceSelector === "boolean") controlCenterSourceSelector = parsed.controlCenterSourceSelector
+            if (parsed.controlCenterDndMode === "priority" || parsed.controlCenterDndMode === "alarms") controlCenterDndMode = parsed.controlCenterDndMode
+            if (typeof parsed.controlCenterStayOpen === "boolean") controlCenterStayOpen = parsed.controlCenterStayOpen
+            if (typeof parsed.controlCenterWidth === "number") controlCenterWidth = Math.max(320, Math.min(440, Math.round(parsed.controlCenterWidth)))
+            if (typeof parsed.controlCenterHeight === "number") controlCenterHeight = parsed.controlCenterHeight <= 0 ? 0 : Math.max(360, Math.min(1400, Math.round(parsed.controlCenterHeight)))
+            if (typeof parsed.notesTodoEnabled === "boolean") notesTodoEnabled = parsed.notesTodoEnabled
+            if (typeof parsed.notesTodoHotkey === "string" && parsed.notesTodoHotkey.trim() !== "") notesTodoHotkey = parsed.notesTodoHotkey.trim().toLowerCase().slice(0, 40)
+            if (typeof parsed.notesTodoOpenOnHover === "boolean") notesTodoOpenOnHover = parsed.notesTodoOpenOnHover
+            if (typeof parsed.notesTodoSyncCalendar === "boolean") notesTodoSyncCalendar = parsed.notesTodoSyncCalendar
+            if (["remember", "notes", "todo"].includes(parsed.notesTodoDefaultTab)) notesTodoDefaultTab = parsed.notesTodoDefaultTab
+            if (typeof parsed.notesTodoWidth === "number") notesTodoWidth = Math.max(320, Math.min(440, Math.round(parsed.notesTodoWidth)))
+            if (typeof parsed.notesTodoHeight === "number") notesTodoHeight = parsed.notesTodoHeight <= 0 ? 0 : Math.max(360, Math.min(1400, Math.round(parsed.notesTodoHeight)))
             if (typeof parsed.wallpapersEnabled === "boolean") wallpapersEnabled = parsed.wallpapersEnabled
             if (typeof parsed.wallpapersShowInBar === "boolean") wallpapersShowInBar = parsed.wallpapersShowInBar
             if (typeof parsed.wallpaperFolder === "string") wallpaperFolder = parsed.wallpaperFolder
@@ -470,6 +541,31 @@ QtObject {
         calendarHolidayCacheCountry = "IN"
         calendarHolidayCacheUpdatedMs = 0
         controlCenterPillEnabled = true
+        controlCenterEnabled = true
+        controlCenterHotkey = "alt+shift+c"
+        simplyEnterEnabled = true
+        simplyEnterHotkey = "alt+space"
+        simplyEnterSearchEngine = "google"
+        simplyEnterMathEnabled = true
+        simplyEnterCommandsEnabled = true
+        simplyEnterWidth = 520
+        clockHotkey = ""
+        weatherHotkey = ""
+        batteryHotkey = ""
+        wallpapersHotkey = "alt+e"
+        controlCenterOpenOnHover = true
+        controlCenterSourceSelector = true
+        controlCenterDndMode = "priority"
+        controlCenterStayOpen = false
+        controlCenterWidth = 350
+        controlCenterHeight = 0
+        notesTodoEnabled = true
+        notesTodoHotkey = "alt+shift+n"
+        notesTodoOpenOnHover = true
+        notesTodoSyncCalendar = true
+        notesTodoDefaultTab = "remember"
+        notesTodoWidth = 360
+        notesTodoHeight = 0
         wallpapersEnabled = true
         wallpapersShowInBar = false
         wallpaperFolder = ""
@@ -576,7 +672,7 @@ QtObject {
         weatherRefreshRequested()
     }
 
-    // ── Appearance & Matugen Theme Engine ─────────────────────
+    // Appearance & Matugen Theme Engine
     function pickMatugenTone(palette: var, token: string, isDark: bool): string {
         const entry = palette ? palette[token] : null
         if (!entry) return ""
@@ -618,7 +714,7 @@ QtObject {
         c.textOnAccent = isDark ? "#0F172A" : "#FFFFFF"
 
         c.background = isDark ? "#11151D" : "#F2F4F7"
-        c.backgroundSecondary = isDark ? Qt.alpha("#000000", 0.05) : Qt.alpha("#FFFFFF", 0.5)
+        c.backgroundSecondary = isDark ? Qt.alpha("#FFFFFF", 0.055) : Qt.alpha("#000000", 0.045)
         c.card = isDark ? Qt.alpha("#FFFFFF", 0.065) : Qt.alpha("#FFFFFF", 0.72)
         c.cardBorder = isDark ? Qt.alpha("#FFFFFF", 0.10) : Qt.alpha("#000000", 0.075)
         c.border = isDark ? Qt.alpha("#FFFFFF", 0.16) : Qt.alpha("#000000", 0.11)
@@ -709,7 +805,58 @@ QtObject {
             targetTheme.popup.background = Qt.alpha(c.background, surfaceOpacity)
     }
 
-    // ── Optimistic radio states (-1 = idle, 0 = off, 1 = on) ──
+    // Centralized hardware monitor references (owned by ControlCenter Item)
+    property var sharedNetwork: null
+    property var sharedWifi: null
+    property var sharedBluetooth: null
+    property var sharedSpeakers: null
+
+    function registerMonitors(net: var, w: var, bt: var, spk: var): void {
+        if (sharedNetwork === null && net) sharedNetwork = net
+        if (sharedWifi === null && w) sharedWifi = w
+        if (sharedBluetooth === null && bt) sharedBluetooth = bt
+        if (sharedSpeakers === null && spk) sharedSpeakers = spk
+    }
+
+    property Timer wifiBurstTimer: Timer {
+        property int remaining: 0
+        interval: 350
+        repeat: true
+        onTriggered: {
+            if (bus.sharedWifi)
+                bus.sharedWifi.scan()
+            remaining--
+            if (remaining <= 0 || (bus.sharedNetwork && bus.sharedNetwork.primary.kind === "wifi"))
+                stop()
+        }
+        function startBurst(): void {
+            remaining = 6
+            if (bus.sharedWifi)
+                bus.sharedWifi.scan()
+            restart()
+        }
+    }
+
+    property Timer btBurstTimer: Timer {
+        property int remaining: 0
+        interval: 350
+        repeat: true
+        onTriggered: {
+            if (bus.sharedBluetooth)
+                bus.sharedBluetooth.scan()
+            remaining--
+            if (remaining <= 0 || (bus.sharedBluetooth && bus.sharedBluetooth.connected.length > 0))
+                stop()
+        }
+        function startBurst(): void {
+            remaining = 8
+            if (bus.sharedBluetooth)
+                bus.sharedBluetooth.scan()
+            restart()
+        }
+    }
+
+    // Optimistic radio states (-1 = idle, 0 = off, 1 = on)
     property int wifiPendingState: -1
     property int btPendingState: -1
 
@@ -747,7 +894,7 @@ QtObject {
         }
     }
 
-    // ── Cross-component signals ───────────────────────────────
+    // Cross-component signals
     signal toggleRequested(string screen)
     signal openRequested(string screen)
     signal releaseRequested(string screen)
@@ -756,6 +903,10 @@ QtObject {
     signal openSettingsRequested(string page)
     signal weatherRefreshRequested()
     signal weatherLocationChanged()
+    signal wifiRefreshRequested()
+    signal btRefreshRequested()
+    signal toggleNotesTodoRequested(string screen)
+    signal simplyEnterToggleRequested()
 
     function toggleActiveTimer(): void { timerToggleRequested() }
     function toggle(screen: string): void { toggleRequested(screen) }
@@ -763,4 +914,8 @@ QtObject {
     function release(screen: string): void { releaseRequested(screen) }
     function openOnboarding(): void { openOnboardingRequested() }
     function openSettings(page: string): void { openSettingsRequested(page || "general") }
+    function requestWifiRefresh(): void { wifiBurstTimer.startBurst(); wifiRefreshRequested() }
+    function requestBtRefresh(): void { btBurstTimer.startBurst(); btRefreshRequested() }
+    function toggleNotesTodo(screen: string): void { toggleNotesTodoRequested(screen || "") }
+    function toggleSimplyEnter(): void { simplyEnterToggleRequested() }
 }

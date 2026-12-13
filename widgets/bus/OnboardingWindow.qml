@@ -13,6 +13,9 @@ Window {
 
     property int currentPage: 0
     readonly property int totalPages: 6
+    property bool closing: false
+    property bool pendingMarkComplete: false
+    property real animProgress: 0
 
     // Weather search state
     property bool searchingCity: false
@@ -350,18 +353,61 @@ Window {
         cityInput.text = ControlBus.weatherCity
         checkFontsInstalled()
         checkMatugenInstalled()
+        if (visible && !closing) {
+            raise()
+            requestActivate()
+            return
+        }
+        closing = false
+        pendingMarkComplete = false
+        closeAnim.stop()
         ControlBus.onboardingOpen = true
         show()
         raise()
         requestActivate()
+        openAnim.restart()
     }
 
     function closeWizard(markComplete: bool) {
-        if (markComplete)
-            ControlBus.completeOnboarding()
-        else
-            ControlBus.onboardingOpen = false
-        hide()
+        if (!visible || closing)
+            return
+        closing = true
+        pendingMarkComplete = markComplete
+        openAnim.stop()
+        closeAnim.restart()
+    }
+
+    NumberAnimation {
+        id: openAnim
+        target: win
+        property: "animProgress"
+        from: 0
+        to: 1
+        duration: ControlBus.motionSpatialDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: ControlBus.motionSpatialCurve
+    }
+
+    SequentialAnimation {
+        id: closeAnim
+        NumberAnimation {
+            target: win
+            property: "animProgress"
+            to: 0
+            duration: Math.round(ControlBus.motionFadeDuration * ControlBus.motionExitScale)
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: ControlBus.motionFadeOutCurve
+        }
+        ScriptAction {
+            script: {
+                win.closing = false
+                if (win.pendingMarkComplete)
+                    ControlBus.completeOnboarding()
+                else
+                    ControlBus.onboardingOpen = false
+                win.hide()
+            }
+        }
     }
 
     function searchCity(query: string) {
@@ -493,6 +539,9 @@ Window {
         color: Qt.alpha(win.theme.colors.background, ControlBus.surfaceOpacity)
         border.width: 1
         border.color: win.theme.colors.border
+        opacity: win.animProgress
+        scale: 0.95 + 0.05 * win.animProgress
+        transformOrigin: Item.Center
 
         Behavior on color { ColorAnimation { duration: 240 } }
 
@@ -590,7 +639,7 @@ Window {
             anchors.rightMargin: 24
             clip: true
 
-            // ── PAGE 0: WELCOME ───────────────────────────────
+            // PAGE 0: WELCOME
             Item {
                 id: welcomePage
                 anchors.fill: parent
@@ -799,7 +848,7 @@ Window {
                 }
             }
 
-            // ── PAGE 1: UNDERSTANDING THE BAR ─────────────────
+            // PAGE 1: UNDERSTANDING THE BAR
             Item {
                 anchors.fill: parent
                 visible: opacity > 0.01
@@ -993,7 +1042,7 @@ Window {
                 }
             }
 
-            // ── PAGE 2: WIDGETS ───────────────────────────────
+            // PAGE 2: WIDGETS
             Item {
                 anchors.fill: parent
                 visible: opacity > 0.01
@@ -1101,7 +1150,7 @@ Window {
                 }
             }
 
-            // ── PAGE 3: WEATHER SETUP ─────────────────────────
+            // PAGE 3: WEATHER SETUP
             Item {
                 anchors.fill: parent
                 visible: opacity > 0.01
@@ -1252,7 +1301,7 @@ Window {
                 }
             }
 
-            // ── PAGE 4: APPEARANCE & DEPENDENCIES ─────────────
+            // PAGE 4: APPEARANCE & DEPENDENCIES
             Item {
                 anchors.fill: parent
                 visible: opacity > 0.01
@@ -1764,7 +1813,7 @@ Window {
                 }
             }
 
-            // ── PAGE 5: FINISH ────────────────────────────────
+            // PAGE 5: FINISH
             Item {
                 anchors.fill: parent
                 visible: opacity > 0.01

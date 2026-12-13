@@ -27,7 +27,7 @@ Item {
         property bool showInBar: ControlBus.wallpapersShowInBar     // false = hidden on bar, opens via hotkey only
         property string icon: "wallpaper"
         property int iconSize: theme.bar.iconFont.pixelSize
-        property string hotkey: "alt+e"
+        property string hotkey: ControlBus.wallpapersHotkey
         property string hotkeyScreen: "active"
 
         // Slices & layout (tuned for 1280x800)
@@ -45,11 +45,6 @@ Item {
         property int popupRadius: 0        // Full-screen gallery surface
         property int slideDuration: 300
 
-        // Adaptive Matugen theming: extract a Material You palette from the
-        // current wallpaper and apply it live to the shared theme.
-        // Re-generates immediately when a wallpaper is applied, on startup
-        // (instantly from cache, then checked in background), and on this
-        // lightweight re-check interval for external wallpaper changes.
         property bool adaptiveAccent: ControlBus.themeMode === "wallpaper"
         property int accentRecheckMs: 30000
 
@@ -118,7 +113,9 @@ Item {
     implicitWidth: settings.showInBar ? barBtn.implicitWidth : 0
     implicitHeight: settings.showInBar ? barBtn.implicitHeight : 0
 
-    Component.onDestruction: popup.hide()
+    Component.onDestruction: {
+        popup.hide()
+    }
 
     function pickRandomAnimation() {
         const pool = settings.animations
@@ -176,7 +173,7 @@ Item {
         id: folderWatchTimer
         interval: 20000
         repeat: true
-        running: !popup.visible
+        running: ControlBus.wallpapersEnabled && !popup.visible
         onTriggered: library.refresh()
     }
 
@@ -228,9 +225,6 @@ Item {
         shell: true
     }
 
-    // Runs matugen-theme.ps1 silently via wscript.exe (GUI subsystem, zero console
-    // flash/flicker). Previously generated palettes are cached per wallpaper in
-    // matugen-cache.json and applied in-memory in 0 ms without spawning any process.
     readonly property string matugenPalettePath: "%LOCALAPPDATA%\\YASB\\matugen-palette.json"
     readonly property string matugenCachePath: "%LOCALAPPDATA%\\YASB\\matugen-cache.json"
     property string matugenScriptPath: ""
@@ -418,7 +412,7 @@ Item {
     }
 
     Hotkey {
-        keys: root.settings.hotkey
+        keys: ControlBus.wallpapersEnabled ? ControlBus.wallpapersHotkey.trim() : ""
         screen: root.settings.hotkeyScreen
         onActivated: root.togglePopup()
     }

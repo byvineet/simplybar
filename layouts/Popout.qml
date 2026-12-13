@@ -3,20 +3,10 @@ import "../widgets/bus"
 import QtQuick.Shapes
 import Yasb.Bar
 
-// One panel for a whole bar, shared by every widget that declares `property Component popout`. Hovering such a
-// widget grows the panel out of the bar beside it with the contents sliding out from behind the bar; moving to
-// another widget slides and resizes the panel to it while the old contents fade out and the new ones fade in, and a
-// spring squashes and stretches it along its motion. The panel is a rounded translucent card with two
-// fine border stems aligning it to the hovered widget.
 Window {
     id: popout
 
-    property real acrossScale: 1
-    property real acrossVelocity: 0
 
-    // The spring: scale along and across the bar, their velocities, and where the panel's center was last frame
-    property real alongScale: 1
-    property real alongVelocity: 0
     readonly property Loader back: frontIsA ? loaderB : loaderA
     required property BarBase bar
     readonly property real barLength: vertical ? bar.height : bar.width
@@ -33,17 +23,7 @@ Window {
         ? Math.max(0, widget["popoutCornerRadius"]) : cornerRadius
     readonly property real topConnectorGap: edge === "top"
         ? Math.min(activeConnectorGap, Math.max(0, shownDepth * 0.5)) : 0
-    property real damping: 16
 
-    // Scales across the bar from the bar's edge, so the panel stays on it, and along the bar from the panel's center
-    readonly property matrix4x4 deform: {
-        const middle = start + length / 2;
-        const sx = vertical ? acrossScale : alongScale;
-        const sy = vertical ? alongScale : acrossScale;
-        const x0 = vertical ? (edge === "left" ? 0 : width) : middle;
-        const y0 = vertical ? middle : (edge === "top" ? 0 : height);
-        return Qt.matrix4x4(sx, 0, 0, x0 * (1 - sx), 0, sy, 0, y0 * (1 - sy), 0, 0, 1, 0, 0, 0, 0, 1);
-    }
     property real depth: targetDepth
     readonly property string edge: bar.edge
     property list<real> fadeInCurve: ControlBus.motionFadeInCurve
@@ -58,7 +38,6 @@ Window {
     readonly property Loader front: frontIsA ? loaderA : loaderB
     property bool frontIsA: true
     readonly property Item frontItem: front.item as Item
-    property bool hasLastCenter: false
 
     // True while the widget shown asks to stay open, with `readonly property bool keepOpen` (the tray, while an
     // app's menu is showing)
@@ -68,9 +47,7 @@ Window {
     property Item hoveredWidget: null
     // The new contents fading in, the previous ones fading out, and all of them while opening or closing
     property real incoming: 1
-    property point lastCenter
     property real length: targetLength
-    property real maxStretch: 0.35
     readonly property bool mirrored: edge === "right" || edge === "top"
     property real outgoing: 0
     property real padding: 16
@@ -97,12 +74,8 @@ Window {
     property list<real> spatialCurve: ControlBus.motionSpatialCurve
     // Growing, shrinking and moving smoothly; contents fade in and out
     property int spatialDuration: ControlBus.motionSpatialDuration
-    property bool springActive: false
     property real start: targetStart
-    // The squash and stretch while moving: a spring pulls the panel toward a stretch of 1 + speed * stretchScale
-    // along its motion (at most 1 + maxStretch), squashed as much across it
-    property real stiffness: 200
-    property real stretchScale: 0.000015
+
 
     // The panel's size across and along the bar, and where it starts along the bar, for the front contents
     readonly property real targetDepth: frontItem
@@ -122,9 +95,6 @@ Window {
     // The widget whose contents the panel shows
     property Item widget: null
 
-    function arc(radius: real, sweep: int, along: real, across: real): string {
-        return `A ${radius} ${radius} 0 0 ${mirrored ? 1 - sweep : sweep} ${point(along, across)}`;
-    }
     function close() {
         if (!visible || exit.running)
             return;
@@ -152,12 +122,13 @@ Window {
     }
     // A click on a widget with a full popout pins that panel on it; another click unpins and closes it
     function togglePin(target: Item) {
-        if (pinnedWidget === target) {
+        if (pinnedWidget === target || (exit.running && widget === target)) {
             pinnedWidget = null
             close()
         } else if (target !== null) {
             pinnedWidget = target
             open(target)
+            Qt.callLater(popout.syncInputFocus)
         }
     }
     function open(target: Item) {
@@ -202,32 +173,6 @@ Window {
         // Keep ordinary hover popouts non-focusable. Widgets that expose
         // `takesFocus: true` can activate this shared window for text input.
         Qt.callLater(popout.syncInputFocus);
-    }
-
-    // The card is a conventional rounded rectangle. On a top bar, two
-    // hairline stems run from the widget's left/right bounds to the card's
-    // top border, visually tying the two borders together without merging
-    // their silhouettes.
-    function outline(): string {
-        const d = shownDepth, s = start, l = length;
-        const top = topConnectorGap;
-        if (d <= 0 || l <= 0 || d - top <= 0)
-            return "";
-
-        const c = Math.min(activeCornerRadius, l / 2, (d - top) / 2);
-        const path = [
-            `M ${point(s + c, top)}`,
-            `L ${point(s + l - c, top)}`,
-            `C ${point(s + l - c * 0.45, top)} ${point(s + l, top + c * 0.45)} ${point(s + l, top + c)}`,
-            `L ${point(s + l, d - c)}`,
-            `C ${point(s + l, d - c * 0.45)} ${point(s + l - c * 0.45, d)} ${point(s + l - c, d)}`,
-            `L ${point(s + c, d)}`,
-            `C ${point(s + c * 0.45, d)} ${point(s, d - c * 0.45)} ${point(s, d - c)}`,
-            `L ${point(s, top + c)}`,
-            `C ${point(s, top + c * 0.45)} ${point(s + c * 0.45, top)} ${point(s + c, top)}`,
-            "Z"
-        ];
-        return path.join(" ");
     }
 
     function connectorOutline(): string {
@@ -277,9 +222,6 @@ Window {
     function refresh() {
         if (pinnedWidget)
             return
-        // A held widget (the expanded media lyrics pane) owns this shared
-        // surface until it releases it. Do not retarget or close it just
-        // because the pointer crosses another bar widget during playback.
         if (held) {
             closeTimer.stop()
             if (visible)
@@ -298,70 +240,18 @@ Window {
     function reserveFor(target: real): real {
         return Math.ceil(target * 1.15);
     }
-    function resetSpring() {
-        alongScale = 1;
-        acrossScale = 1;
-        alongVelocity = 0;
-        acrossVelocity = 0;
-        hasLastCenter = false;
-        springActive = false;
-    }
-
-    // The panel's velocity sets a target stretch along its motion and a squash across it, and an underdamped spring,
-    // its damping integrated implicitly, follows that target
-    function stepSpring(dt: real) {
-        const center = Qt.point(start + length / 2, shownDepth / 2);
-        if (!hasLastCenter) {
-            lastCenter = center;
-            hasLastCenter = true;
-            return;
-        }
-        const moved = Qt.point(center.x - lastCenter.x, center.y - lastCenter.y);
-        lastCenter = center;
-        if (dt > 0.1 || dt < 0.001)
-            return;
-        const vAlong = moved.x / dt;
-        const vAcross = moved.y / dt;
-        const speed = Math.hypot(vAlong, vAcross);
-        if (!springActive) {
-            if (speed < 5)
-                return;
-            springActive = true;
-        }
-
-        let alongTarget = 1;
-        let acrossTarget = 1;
-        if (speed > 5) {
-            const stretch = 1 + Math.min(speed * stretchScale, maxStretch);
-            const squash = 1 / stretch;
-            const cos2 = (vAlong / speed) ** 2;
-            const sin2 = (vAcross / speed) ** 2;
-            alongTarget = stretch * cos2 + squash * sin2;
-            acrossTarget = stretch * sin2 + squash * cos2;
-        }
-
-        const invDamp = 1 / (1 + damping * dt);
-        alongVelocity = (alongVelocity - stiffness * (alongScale - alongTarget) * dt) * invDamp;
-        acrossVelocity = (acrossVelocity - stiffness * (acrossScale - acrossTarget) * dt) * invDamp;
-        alongScale += alongVelocity * dt;
-        acrossScale += acrossVelocity * dt;
-
-        const epsilon = 0.002;
-        if (Math.abs(alongScale - 1) < epsilon && Math.abs(acrossScale - 1) < epsilon && Math.abs(alongVelocity) < epsilon && Math.abs(acrossVelocity) < epsilon && speed < 5) {
-            alongScale = 1;
-            acrossScale = 1;
-            alongVelocity = 0;
-            acrossVelocity = 0;
-            springActive = false;
-        }
-    }
     function syncInputFocus() {
-        if (widget?.takesFocus && visible)
+        if ((widget?.takesFocus || pinnedWidget !== null) && visible)
             requestActivate();
     }
 
+    onActiveChanged: {
+        if (!active && pinnedWidget !== null && !exit.running)
+            close();
+    }
+
     color: "transparent"
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | (widget?.takesFocus ? 0 : Qt.WindowDoesNotAcceptFocus)
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint | ((widget?.takesFocus || pinnedWidget !== null) ? 0 : Qt.WindowDoesNotAcceptFocus)
 
     // A window owned by the bar would be destroyed by Windows together with it, before QML cleans up
     transientParent: null
@@ -403,9 +293,6 @@ Window {
             update();
     }
     onHoveredWidgetChanged: refresh()
-    // Widgets such as the media player can hold the shared popout open while
-    // an expanded lyrics/controls view is in use. React immediately, so a
-    // resize that briefly moves the pointer outside the panel cannot close it.
     onHeldChanged: {
         refresh()
         if (held && visible)
@@ -511,9 +398,6 @@ Window {
         onFinished: popout.back.sourceComponent = null
     }
 
-    // A widget whose popout grows a text field, such as a network's password, sets `takesFocus: true` while
-    // it shows, so the shared window takes the keyboard then. Activate it whenever that changes, not only
-    // when the panel first opens
     Connections {
         ignoreUnknownSignals: true
         function onTakesFocusChanged() {
@@ -543,21 +427,39 @@ Window {
     Item {
         anchors.fill: parent
 
+        Rectangle {
+            id: panelBg
+
+            x: body.x
+            y: body.y
+            width: body.width
+            height: body.height
+            visible: popout.shownDepth > 0 && popout.length > 0 && height > 0
+            radius: Math.min(popout.activeCornerRadius, width / 2, height / 2)
+            color: popout.panelColor
+            border.width: 1
+            border.color: popout.panelBorderColor
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -1
+                z: -1
+                radius: parent.radius + 1
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.alpha("#000000", 0.14)
+            }
+        }
+
         Shape {
             anchors.fill: parent
+            visible: popout.edge === "top" && popout.topConnectorGap >= 1 && popout.length > 0
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
-                fillColor: popout.panelColor
-                strokeColor: popout.panelBorderColor
-                strokeWidth: 1
-
-                PathSvg { path: popout.outline() }
-            }
-            ShapePath {
                 fillColor: "transparent"
                 strokeColor: popout.panelBorderColor
-                strokeWidth: 1
+                strokeWidth: 2
                 capStyle: ShapePath.RoundCap
                 PathSvg { path: popout.connectorOutline() }
             }
@@ -566,6 +468,8 @@ Window {
         // The panel's body; the contents sit at its outer edge, so they slide out from behind the bar with it
         Item {
             id: body
+
+            readonly property real contentSlide: (1 - popout.contentsShown) * 8
 
             clip: true
             height: popout.vertical ? popout.length : Math.max(0, popout.shownDepth - popout.topConnectorGap)
@@ -589,6 +493,11 @@ Window {
                 anchors.top: popout.edge === "bottom" ? body.top : undefined
                 anchors.verticalCenter: popout.vertical ? body.verticalCenter : undefined
                 opacity: (popout.frontIsA ? popout.incoming : popout.outgoing) * popout.contentsShown
+                scale: 0.96 + 0.04 * popout.contentsShown
+                transform: Translate {
+                    x: popout.edge === "left" ? -body.contentSlide : (popout.edge === "right" ? body.contentSlide : 0)
+                    y: popout.edge === "top" ? -body.contentSlide : (popout.edge === "bottom" ? body.contentSlide : 0)
+                }
                 visible: opacity > 0
             }
             Loader {
@@ -602,6 +511,11 @@ Window {
                 anchors.top: popout.edge === "bottom" ? body.top : undefined
                 anchors.verticalCenter: popout.vertical ? body.verticalCenter : undefined
                 opacity: (popout.frontIsA ? popout.outgoing : popout.incoming) * popout.contentsShown
+                scale: 0.96 + 0.04 * popout.contentsShown
+                transform: Translate {
+                    x: popout.edge === "left" ? -body.contentSlide : (popout.edge === "right" ? body.contentSlide : 0)
+                    y: popout.edge === "top" ? -body.contentSlide : (popout.edge === "bottom" ? body.contentSlide : 0)
+                }
                 visible: opacity > 0
             }
         }

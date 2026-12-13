@@ -45,3 +45,18 @@ bars:
     widgets:
       center:
         - controlcenter
+
+  yasb-edge-left:
+    layout: edge
+    screens:
+      - '*'
+    edge: left
+    thickness: 2
+    always_on_top: true
+    hide_on_fullscreen: true
+    auto_hide: never
+    reserve_space: false
+    backdrop: false
+    widgets:
+      center:
+        - notestodo
