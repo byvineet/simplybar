@@ -2,6 +2,8 @@
 
 SimplyBar is a customizable floating desktop bar for Windows, built for **YASB Reborn**. It brings everyday desktop controls, live information, quick notes, and a command palette into one cohesive, translucent interface along the edges of your screen.
 
+**Version 2.0.0**
+
 ![SimplyBar desktop overview](docs/screenshots/bar-overview.png)
 
 ## What SimplyBar does

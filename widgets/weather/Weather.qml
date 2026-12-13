@@ -947,7 +947,7 @@ Item {
                             drawerBody.cityError = ""
                             drawerBody.cityResults = []
                             if (drawerBody.editingCity)
-                                Qt.callLater(() => inlineCityInput.forceActiveFocus())
+                                Qt.callLater(() => { if (inlineCityInput) inlineCityInput.forceActiveFocus() })
                         }
                     }
                 }

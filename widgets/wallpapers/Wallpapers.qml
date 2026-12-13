@@ -408,7 +408,7 @@ Item {
         }
         // Preload wallpaper library in the background so Alt+E opens
         // immediately centered on the currently applied wallpaper.
-        Qt.callLater(() => library.refresh())
+        Qt.callLater(() => { if (library) library.refresh() })
     }
 
     Hotkey {

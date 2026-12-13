@@ -431,122 +431,112 @@ Item {
                 spacing: 10
 
                 // TAB SWITCHER
-                RowLayout {
+                Rectangle {
+                    id: tabBar
                     Layout.fillWidth: true
-                    spacing: 6
+                    height: 36
+                    radius: 14
+                    color: root.cardColor
+                    border.width: 1
+                    border.color: root.cardBorderColor
 
                     Rectangle {
-                        id: tabBar
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        radius: 14
-                        color: root.cardColor
-                        border.width: 1
-                        border.color: root.cardBorderColor
+                        id: tabIndicator
+                        y: 3
+                        height: parent.height - 6
+                        width: (parent.width - 6) / 2 - 9
+                        x: NotesTodoStore.activeTab === "notes" ? 3 : 3 + width
+                        radius: 11
+                        color: root.accentColor
 
-                        Rectangle {
-                            id: tabIndicator
-                            y: 3
-                            height: parent.height - 6
-                            width: (parent.width - 6) / 2
-                            x: NotesTodoStore.activeTab === "notes" ? 3 : 3 + width
-                            radius: 11
-                            color: root.accentColor
-
-                            Behavior on x {
-                                NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
-                            }
-                        }
-
-                        Row {
-                            anchors.fill: parent
-                            anchors.margins: 3
-
-                            Item {
-                                width: parent.width / 2
-                                height: parent.height
-
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-                                    Glyph {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "sticky_note_2"
-                                        font.pixelSize: 15
-                                        color: NotesTodoStore.activeTab === "notes" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: qsTr("Notes · %1").arg((NotesTodoStore.notes || []).length)
-                                        textFormat: Text.PlainText
-                                        font.family: root.theme.popup.font.family
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                        color: NotesTodoStore.activeTab === "notes" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.ensurePinnedForInput()
-                                        NotesTodoStore.setActiveTab("notes")
-                                    }
-                                }
-                            }
-
-                            Item {
-                                width: parent.width / 2
-                                height: parent.height
-
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-                                    Glyph {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "check_circle"
-                                        font.pixelSize: 15
-                                        color: NotesTodoStore.activeTab === "todo" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: qsTr("Todo · %1").arg(root.activeTodoCount)
-                                        textFormat: Text.PlainText
-                                        font.family: root.theme.popup.font.family
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                        color: NotesTodoStore.activeTab === "todo" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.ensurePinnedForInput()
-                                        NotesTodoStore.setActiveTab("todo")
-                                    }
-                                }
-                            }
+                        Behavior on x {
+                            NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
                         }
                     }
 
-                    IconBtn {
-                        Layout.alignment: Qt.AlignVCenter
-                        boxSize: 28
-                        iconSize: 16
-                        cornerRadius: 10
+                    Row {
+                        anchors.fill: parent
+                        anchors.margins: 3
+
+                        Item {
+                            width: parent.width / 2 - 9 
+                            height: parent.height
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Glyph {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "sticky_note_2"
+                                    font.pixelSize: 15
+                                    color: NotesTodoStore.activeTab === "notes" ? root.onAccentColor : root.secondaryColor
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: qsTr("Notes · %1").arg((NotesTodoStore.notes || []).length)
+                                    textFormat: Text.PlainText
+                                    font.family: root.theme.popup.font.family
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: NotesTodoStore.activeTab === "notes" ? root.onAccentColor : root.secondaryColor
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.ensurePinnedForInput()
+                                    NotesTodoStore.setActiveTab("notes")
+                                }
+                            }
+                        }
+
+                        Item {
+                            width: parent.width / 2 - 9
+                            height: parent.height
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Glyph {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "check_circle"
+                                    font.pixelSize: 15
+                                    color: NotesTodoStore.activeTab === "todo" ? root.onAccentColor : root.secondaryColor
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: qsTr("Todo · %1").arg(root.activeTodoCount)
+                                    textFormat: Text.PlainText
+                                    font.family: root.theme.popup.font.family
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    color: NotesTodoStore.activeTab === "todo" ? root.onAccentColor : root.secondaryColor
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.ensurePinnedForInput()
+                                    NotesTodoStore.setActiveTab("todo")
+                                }
+                            }
+                        }
+                        IconBtn {
                         glyph: "settings"
-                        iconColor: root.secondaryColor
+                        cornerRadius: 14
                         tip: qsTr("Notes & Todo settings")
                         onClicked: {
                             drawer.close()
                             ControlBus.openSettings("widgets")
+                        }
                         }
                     }
                 }

@@ -2435,17 +2435,7 @@ Window {
                                             }
                                         }
                                     }
-                                }
-                            }
-
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: simplyEnterCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: simplyEnterCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
+                                    Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
                                     WidgetSummaryRow {
                                         widget: win.simplyEnterWidgetDef
                                         expanded: win.expandedWidget === "simplyenter"
@@ -2505,6 +2495,7 @@ Window {
                                     }
                                 }
                             }
+
                         }
 
                         // ABOUT

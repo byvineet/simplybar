@@ -906,6 +906,7 @@ QtObject {
     signal wifiRefreshRequested()
     signal btRefreshRequested()
     signal toggleNotesTodoRequested(string screen)
+    signal openNotesTodoRequested(string screen)
     signal simplyEnterToggleRequested()
 
     function toggleActiveTimer(): void { timerToggleRequested() }
@@ -917,5 +918,6 @@ QtObject {
     function requestWifiRefresh(): void { wifiBurstTimer.startBurst(); wifiRefreshRequested() }
     function requestBtRefresh(): void { btBurstTimer.startBurst(); btRefreshRequested() }
     function toggleNotesTodo(screen: string): void { toggleNotesTodoRequested(screen || "") }
+    function openNotesTodo(screen: string): void { openNotesTodoRequested(screen || "") }
     function toggleSimplyEnter(): void { simplyEnterToggleRequested() }
 }

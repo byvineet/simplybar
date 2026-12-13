@@ -1446,7 +1446,7 @@ Item {
         if (ControlBus.matugenPalette)
             ControlBus.applyAppearanceToTheme(center.theme)
         if (ControlBus.isFirstLaunch && !ControlBus.onboardingOpen)
-            Qt.callLater(() => onboardingWin.openWizard())
+            Qt.callLater(() => { if (onboardingWin) onboardingWin.openWizard() })
     }
 
     Connections {
