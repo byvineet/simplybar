@@ -1,13 +1,16 @@
 # matugen-theme.ps1
 # Generates Material You color palettes from Windows wallpapers using Matugen.
-# and stores:
-#   - %LOCALAPPDATA%\YASB\matugen-palette.json  (active palette for fast boot)
-#   - %LOCALAPPDATA%\YASB\matugen-cache.json    (per-wallpaper cache, max 200 entries)
-#   - %LOCALAPPDATA%\YASB\matugen-state.txt     (last wallpaper path|mtime)
+# and stores inside the widget's YASB DataFolder:
+#   - matugen-palette.json  (active palette for fast boot)
+#   - matugen-cache.json    (per-wallpaper cache, max 200 entries)
+#   - matugen-state.txt     (last wallpaper path|mtime)
 
 param(
     [string]$WallpaperPath = "",
     [string]$PreCacheFolder = "",
+    [string]$PaletteFile = "",
+    [string]$CacheFile = "",
+    [string]$StateFile = "",
     [switch]$Force
 )
 
@@ -80,14 +83,17 @@ function Invoke-MatugenColors([string]$matugenExe, [string]$imagePath) {
     return $parsed.colors
 }
 
-$cacheDir = Join-Path $env:LOCALAPPDATA "YASB"
-if (-not (Test-Path -LiteralPath $cacheDir)) {
-    New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
-}
+$defaultDataDir = Join-Path $env:LOCALAPPDATA "YASB\data\byvineet.simplybar\wallpapers"
+$paletteFile = if ($PaletteFile) { $PaletteFile } else { Join-Path $defaultDataDir "matugen-palette.json" }
+$cacheFile = if ($CacheFile) { $CacheFile } else { Join-Path $defaultDataDir "matugen-cache.json" }
+$stateFile = if ($StateFile) { $StateFile } else { Join-Path $defaultDataDir "matugen-state.txt" }
 
-$paletteFile = Join-Path $cacheDir "matugen-palette.json"
-$cacheFile = Join-Path $cacheDir "matugen-cache.json"
-$stateFile = Join-Path $cacheDir "matugen-state.txt"
+foreach ($targetPath in @($paletteFile, $cacheFile, $stateFile)) {
+    $parentDir = Split-Path -Parent $targetPath
+    if ($parentDir -and -not (Test-Path -LiteralPath $parentDir)) {
+        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+    }
+}
 
 # Folder pre-cache mode: generate palettes for any uncached/modified images in folder(s)
 if ($PreCacheFolder) {

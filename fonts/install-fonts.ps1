@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Install', 'Uninstall', 'Check')]
-    [string]$Action = 'Install'
+    [string]$Action = 'Install',
+    [string]$ManifestPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,8 +18,13 @@ try {
 }
 
 $script:UserFontDirectory = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
-$script:StateDirectory = Join-Path $env:LOCALAPPDATA 'YASB'
-$script:ManifestPath = Join-Path $script:StateDirectory 'simplybar-fonts.txt'
+if ($ManifestPath) {
+    $script:ManifestPath = $ManifestPath
+    $script:StateDirectory = Split-Path -Parent $ManifestPath
+} else {
+    $script:StateDirectory = Join-Path $env:LOCALAPPDATA 'YASB\data\byvineet.simplybar\bus'
+    $script:ManifestPath = Join-Path $script:StateDirectory 'simplybar-fonts.txt'
+}
 $script:UserFontRegistry = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
 $script:SystemFontRegistry = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
 

@@ -4,9 +4,12 @@ pragma Singleton
 import QtCore as Core
 import QtQuick
 import Yasb
+import Yasb.Common
 
 QtObject {
     id: timer
+
+    readonly property DataFolder dataFolder: DataFolder {}
 
     // The panels attached to the timer; the first one's settings drive it
     property list<QtObject> widgets
@@ -31,7 +34,6 @@ QtObject {
     // A part ended; each attached panel shows it its own way
     signal ended(string phase, string next)
 
-    // The state, kept in %LOCALAPPDATA%\YASB so it carries on through restarts and updates
     component State: Core.Settings {
         property string phase: "focus"
         property bool running: false
@@ -45,9 +47,10 @@ QtObject {
 
         location: {
             try {
-                return "file:///" + FileStore.resolve("%LOCALAPPDATA%/YASB/pomodoro.ini").replace(/\\/g, "/")
+                const path = timer.dataFolder.file("pomodoro.ini")
+                return path ? ("file:///" + path.replace(/\\/g, "/")) : ""
             } catch (e) {
-                return Qt.resolvedUrl("pomodoro.ini")
+                return ""
             }
         }
     }

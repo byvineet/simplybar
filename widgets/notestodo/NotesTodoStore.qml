@@ -2,17 +2,18 @@ pragma Singleton
 
 import QtQuick
 import Yasb
+import Yasb.Common
 import "../bus"
 
-// NotesTodoStore — persistent storage for the left-edge Notes
-// and Todo panel. Saved in %LOCALAPPDATA%\YASB\notes-todo.json
-// and synced with Clock's calendar via ControlBus.syncedTodoEvents.
+// NotesTodoStore — persistent storage for Notes & Todo (DataFolder), synced with Clock via ControlBus.syncedTodoEvents.
 QtObject {
     id: store
 
+    readonly property DataFolder dataFolder: DataFolder {}
+
     readonly property string dataFilePath: {
         try {
-            return FileStore.resolve("%LOCALAPPDATA%/YASB/notes-todo.json")
+            return dataFolder.file("notes-todo.json")
         } catch (e) {
             return ""
         }

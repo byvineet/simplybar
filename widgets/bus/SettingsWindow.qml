@@ -178,9 +178,10 @@ Window {
         if (autostartBusy)
             return
         autostartBusy = true
+        const action = enable ? "enable-autostart" : "disable-autostart"
         autostartToggler.command = [
             "powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
-            `& 'C:\\Program Files\\YASB\\yasbc.exe' ${enable ? "enable-autostart" : "disable-autostart"}`
+            `$y = (Get-Command yasbc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1); if (-not $y) { $y = 'C:\\Program Files\\YASB\\yasbc.exe' }; & $y ${action}`
         ]
         autostartToggler.run()
     }
@@ -707,7 +708,7 @@ Window {
             Rectangle {
                 Layout.preferredWidth: 196
                 Layout.fillHeight: true
-                color: Qt.alpha(win.theme.colors.backgroundSecondary, ControlBus.surfaceOpacity)
+                color: win.theme.colors.backgroundSecondary
                 radius: 20
 
                 ColumnLayout {
@@ -999,7 +1000,7 @@ Window {
                                         }
                                         Item { Layout.fillWidth: true }
                                         Text {
-                                            text: ControlBus.settingsLoaded ? qsTr("Active (%LOCALAPPDATA%\\YASB\\user-settings.json)") : qsTr("Using defaults")
+                                            text: ControlBus.settingsLoaded && ControlBus.settingsFilePath !== "" ? qsTr("Active (YASB DataFolder)") : qsTr("Using defaults")
                                             color: win.theme.colors.text
                                             font.family: win.theme.popup.font.family
                                             font.pixelSize: 11
@@ -2435,7 +2436,17 @@ Window {
                                             }
                                         }
                                     }
-                                    Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
+                                }
+                            }
+
+                            Card {
+                                Layout.fillWidth: true
+                                implicitHeight: simplyEnterCol.implicitHeight + 24
+                                ColumnLayout {
+                                    id: simplyEnterCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 10
                                     WidgetSummaryRow {
                                         widget: win.simplyEnterWidgetDef
                                         expanded: win.expandedWidget === "simplyenter"
@@ -2495,7 +2506,6 @@ Window {
                                     }
                                 }
                             }
-
                         }
 
                         // ABOUT

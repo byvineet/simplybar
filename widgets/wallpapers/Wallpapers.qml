@@ -225,8 +225,11 @@ Item {
         shell: true
     }
 
-    readonly property string matugenPalettePath: "%LOCALAPPDATA%\\YASB\\matugen-palette.json"
-    readonly property string matugenCachePath: "%LOCALAPPDATA%\\YASB\\matugen-cache.json"
+    DataFolder { id: dataFolder }
+
+    readonly property string matugenPalettePath: dataFolder.file("matugen-palette.json")
+    readonly property string matugenCachePath: dataFolder.file("matugen-cache.json")
+    readonly property string matugenStatePath: dataFolder.file("matugen-state.txt")
     property string matugenScriptPath: ""
     property string hiddenRunnerPath: ""
     property var paletteCache: ({})
@@ -239,6 +242,8 @@ Item {
     }
 
     function loadPaletteCache() {
+        if (!root.matugenCachePath)
+            return
         try {
             const raw = FileStore.read(root.matugenCachePath)
             if (raw && raw.trim().length > 0) {
@@ -284,17 +289,23 @@ Item {
                 root.lastAppliedPaletteJson = jsonStr
                 ControlBus.matugenPalette = entry.colors
                 ControlBus.applyAppearanceAll()
-                try { FileStore.write(root.matugenPalettePath, jsonStr) } catch (ignored) {}
+                if (root.matugenPalettePath) {
+                    try { FileStore.write(root.matugenPalettePath, jsonStr) } catch (ignored) {}
+                }
             }
             return
         }
 
         if (root.hiddenRunnerPath.length > 0 && root.matugenScriptPath.length > 0) {
-            matugenApplyProc.command = [
+            const cmd = [
                 "wscript.exe", "//B", "//Nologo", root.hiddenRunnerPath,
                 "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", root.matugenScriptPath, "-WallpaperPath", path, "-Force"
             ]
+            if (root.matugenPalettePath) cmd.push("-PaletteFile", root.matugenPalettePath)
+            if (root.matugenCachePath) cmd.push("-CacheFile", root.matugenCachePath)
+            if (root.matugenStatePath) cmd.push("-StateFile", root.matugenStatePath)
+            matugenApplyProc.command = cmd
             matugenApplyProc.run()
         }
     }
@@ -327,16 +338,22 @@ Item {
         const foldersArg = (root.settings.folders || []).join(";")
         if (!foldersArg)
             return
-        matugenPreCacheProc.command = [
+        const cmd = [
             "wscript.exe", "//B", "//Nologo", root.hiddenRunnerPath,
             "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
             "-File", root.matugenScriptPath, "-PreCacheFolder", foldersArg
         ]
+        if (root.matugenPalettePath) cmd.push("-PaletteFile", root.matugenPalettePath)
+        if (root.matugenCachePath) cmd.push("-CacheFile", root.matugenCachePath)
+        if (root.matugenStatePath) cmd.push("-StateFile", root.matugenStatePath)
+        matugenPreCacheProc.command = cmd
         matugenPreCacheProc.run()
     }
 
     function syncMatugenFromDisk() {
         root.loadPaletteCache()
+        if (!root.matugenPalettePath)
+            return
         try {
             const raw = FileStore.read(root.matugenPalettePath)
             root.applyPaletteJson(raw)
@@ -382,16 +399,19 @@ Item {
     }
 
     Component.onCompleted: {
-        // Everything the Matugen integration needs is assembled here, wrapped so a
-        // bad path or missing file can never stop the widget from loading.
+        // Initialize Matugen runner
         try {
             root.matugenScriptPath = FileStore.resolve(Qt.resolvedUrl("matugen-theme.ps1"))
             root.hiddenRunnerPath = FileStore.resolve(Qt.resolvedUrl("run-hidden.vbs"))
-            matugenRunner.command = [
+            const runnerCmd = [
                 "wscript.exe", "//B", "//Nologo", root.hiddenRunnerPath,
                 "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", root.matugenScriptPath
             ]
+            if (root.matugenPalettePath) runnerCmd.push("-PaletteFile", root.matugenPalettePath)
+            if (root.matugenCachePath) runnerCmd.push("-CacheFile", root.matugenCachePath)
+            if (root.matugenStatePath) runnerCmd.push("-StateFile", root.matugenStatePath)
+            matugenRunner.command = runnerCmd
         } catch (e) {
             console.warn("Wallpapers: could not resolve Matugen runner files:", e)
         }
@@ -400,14 +420,15 @@ Item {
             accentInitialized = true
             if (root.settings.adaptiveAccent) {
                 root.loadPaletteCache()
-                const cached = FileStore.read(root.matugenPalettePath)
-                root.applyPaletteJson(cached)
+                if (root.matugenPalettePath) {
+                    const cached = FileStore.read(root.matugenPalettePath)
+                    root.applyPaletteJson(cached)
+                }
             }
         } catch (e) {
             console.warn("Wallpapers: cached Matugen palette not applied:", e)
         }
-        // Preload wallpaper library in the background so Alt+E opens
-        // immediately centered on the currently applied wallpaper.
+        // Preload wallpaper library
         Qt.callLater(() => { if (library) library.refresh() })
     }
 

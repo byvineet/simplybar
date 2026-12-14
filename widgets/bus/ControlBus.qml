@@ -2,15 +2,13 @@ pragma Singleton
 
 import QtQuick
 import Yasb
+import Yasb.Common
 
-// ControlBus — shared state, cross-bar signaling, and centralized
-// user-settings persistence for YASB.
-//
-// User preferences live in %LOCALAPPDATA%\YASB\user-settings.json
-// outside the installation directory so updates never overwrite
-// personal settings.
+// ControlBus — shared state, cross-bar signaling, and user-settings persistence (DataFolder).
 QtObject {
     id: bus
+
+    readonly property DataFolder dataFolder: DataFolder {}
 
     readonly property string projectName: "SimplyBar"
     readonly property string projectVersion: "2.0.0"
@@ -38,7 +36,7 @@ QtObject {
     // Centralized persistent user settings
     readonly property string settingsFilePath: {
         try {
-            return FileStore.resolve("%LOCALAPPDATA%/YASB/user-settings.json")
+            return dataFolder.file("user-settings.json")
         } catch (e) {
             return ""
         }

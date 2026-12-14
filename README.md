@@ -93,7 +93,7 @@ Open the **Control Center** and select **Settings** (or run it from SimplyEnter)
 - **Appearance**: Choose Wallpaper Accent, Dark, or Light mode, pick a custom accent color, and adjust surface opacity and bar corner radius.
 - **Widgets**: Show or hide widgets, move bar widgets between Left, Center, and Right slots, and configure hotkeys, weather units/city, world clocks, calendar holidays, battery alerts, Hot Corners, and SimplyEnter.
 
-User preferences are stored in `%LOCALAPPDATA%\YASB\user-settings.json` so configuration updates do not overwrite your personal settings.
+User preferences are stored in `%LOCALAPPDATA%\YASB\data\byvineet.simplybar\user-settings.json` so configuration updates do not overwrite your personal settings.
 
 For Wallpaper Accent, place a Windows Matugen executable named `matugen.exe` in the `matugen` folder. Matugen is optional and is not bundled with SimplyBar.
 

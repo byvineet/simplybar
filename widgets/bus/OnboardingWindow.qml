@@ -4,10 +4,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Yasb
+import Yasb.Common
 import Yasb.Themes
 
 Window {
     id: win
+
+    DataFolder { id: dataFolder }
+    readonly property string fontManifestPath: dataFolder.file("simplybar-fonts.txt")
 
     required property Theme theme
 
@@ -234,11 +238,14 @@ Window {
         _resetFontItems("pending", qsTr("Waiting"))
         appendFontLog(qsTr("Starting the official font installer…"))
 
-        fontsInstallProc.command = [
+        const cmd = [
             "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
             "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
             "-File", fontsScriptPath, "-Action", "Install"
         ]
+        if (win.fontManifestPath !== "")
+            cmd.push("-ManifestPath", win.fontManifestPath)
+        fontsInstallProc.command = cmd
         fontsInstallProc.run()
     }
 

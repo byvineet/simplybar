@@ -3,9 +3,12 @@ pragma Singleton
 import QtCore as Core
 import QtQuick
 import Yasb
+import Yasb.Common
 
 QtObject {
     id: timers
+
+    readonly property DataFolder dataFolder: DataFolder {}
 
     // The panels attached; the first one announces a finished countdown
     property list<QtObject> widgets
@@ -30,9 +33,10 @@ QtObject {
 
         location: {
             try {
-                return "file:///" + FileStore.resolve("%LOCALAPPDATA%/YASB/focus-timers.ini").replace(/\\/g, "/")
+                const path = timers.dataFolder.file("focus-timers.ini")
+                return path ? ("file:///" + path.replace(/\\/g, "/")) : ""
             } catch (e) {
-                return Qt.resolvedUrl("focus-timers.ini")
+                return ""
             }
         }
     }

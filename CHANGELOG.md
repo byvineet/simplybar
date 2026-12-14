@@ -16,12 +16,6 @@ All notable changes between SimplyBar v1 and v2.0.0.
 - **Centralized Settings Persistence (`ControlBus.qml`)**: Settings are now saved to `%LOCALAPPDATA%\YASB\user-settings.json` with automatic schema migration (`configVersion: 10`), keeping user preferences intact across config updates.
 - **Shared Connectivity Status (`OnlineStatus.qml`)**: Added a shared internet connectivity probe so all online widgets (Weather, Calendar holidays, Media lyrics, Settings/Onboarding city search) report consistent offline/online states and recover automatically on reconnect.
 
-### Architecture & Package Structure
-
-- **Standardized Widget & Layout Naming**: Renamed `premium.*` and PascalCase widget folders (`premium.battery`, `premium.bus`, `premium.controlcenter`, `premium.hotcorners`, `premium.media`, `premium.weather`, `Clock`, `Systray`, `Wallpapers`) to clean lowercase folders (`battery`, `bus`, `controlcenter`, `hotcorners`, `media`, `weather`, `clock`, `systray`, `wallpapers`), and renamed `layouts/YasbIslandDrawer.qml` to `layouts/IslandDrawer.qml`.
-- **YASB Addons & Open-Source Packaging**: Added root `manifest.json` (`byvineet.simplybar`, `version: 2`), `config.example.yaml`, `LICENSE` (MIT), `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `docs/screenshots/`, and `.gitignore`.
-- **Excluded Bundled Binaries & Fonts**: Removed `matugen/matugen.exe` and bundled `.ttf` files from the repository. Added `fonts/install-fonts.ps1` (with download validation and size limits) and `matugen/README.md` so optional dependencies are fetched cleanly from official sources.
-
 ### Animations & Motion
 
 - **Unified Motion Language (`ControlBus.qml`)**: Standardized spatial reveal curves, fade durations, and `0.68` exit timing scales across `Popout`, `IslandDrawer`, `SimplyEnter`, `SettingsWindow`, and `OnboardingWindow`.
