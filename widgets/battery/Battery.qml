@@ -1,10 +1,8 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../../layouts"
 import "../bus"
@@ -23,60 +21,23 @@ Item {
     readonly property real voltageV: Number(battery.data.voltage ?? 0)
     readonly property bool suppressPopout: batteryDrawer.shown
 
-    readonly property string powerModeScriptPath: FileStore.resolve(Qt.resolvedUrl("power-mode.ps1"))
-    property string activePowerMode: "balanced"
-    property bool powerModeSupported: true
-    property bool powerModeApplying: false
+    readonly property string activePowerMode: {
+        const id = root.charging ? PowerModes.acModeId : PowerModes.dcModeId
+        return id && id.length > 0 ? id : "balanced"
+    }
+    readonly property bool powerModeSupported: PowerModes.supported
+    readonly property bool powerModeApplying: PowerModes.loading
 
     function refreshPowerMode(): void {
-        if (!powerModeScriptPath || powerModeReader.running || powerModeApplying)
-            return
-        powerModeReader.command = [
-            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-            "-File", powerModeScriptPath, "-Action", "get"
-        ]
-        powerModeReader.run()
+        if (!PowerModes.loading)
+            PowerModes.refresh()
     }
 
     function setWindowsPowerMode(modeId: string): void {
         const clean = String(modeId || "balanced").toLowerCase()
-        if (clean === activePowerMode || powerModeApplying)
+        if (!PowerModes.supported || PowerModes.loading || clean === activePowerMode)
             return
-        activePowerMode = clean
-        if (!powerModeScriptPath)
-            return
-        powerModeApplying = true
-        powerModeSetter.command = [
-            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-            "-File", powerModeScriptPath, "-Action", "set", "-Mode", clean
-        ]
-        powerModeSetter.run()
-    }
-
-    Process {
-        id: powerModeReader
-        onFinished: {
-            try {
-                const parsed = JSON.parse(String(output || "").trim())
-                if (parsed && parsed.mode)
-                    root.activePowerMode = String(parsed.mode).toLowerCase()
-                if (parsed && parsed.supported !== undefined)
-                    root.powerModeSupported = Boolean(parsed.supported)
-            } catch (e) { }
-        }
-    }
-
-    Process {
-        id: powerModeSetter
-        onFinished: {
-            root.powerModeApplying = false
-            try {
-                const parsed = JSON.parse(String(output || "").trim())
-                if (parsed && parsed.mode)
-                    root.activePowerMode = String(parsed.mode).toLowerCase()
-            } catch (e) { }
-        }
-        onFailed: root.powerModeApplying = false
+        PowerModes.setMode(clean, root.charging ? "ac" : "dc")
     }
 
     Hotkey {
@@ -210,7 +171,8 @@ Item {
         color: "transparent"
         border.width: 0
         scale: area.pressed ? 0.96 : 1.0
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
         Row {
             id: row
@@ -226,14 +188,8 @@ Item {
                 font.family: root.theme.bar.iconFont.family
                 font.pixelSize: root.theme.bar.iconFont.pixelSize
 
-                SequentialAnimation on opacity {
-                    running: root.charging
-                    loops: Animation.Infinite
-                    alwaysRunToEnd: false
-                    NumberAnimation { from: 1.0; to: 0.35; duration: 850; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 0.35; to: 1.0; duration: 850; easing.type: Easing.InOutSine }
-                }
-                onOpacityChanged: if (!root.charging && opacity !== 1.0) opacity = 1.0
+                opacity: root.charging ? 0.92 : 1.0
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter

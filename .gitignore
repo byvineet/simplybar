@@ -13,3 +13,7 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+.env*
+__pycache__/
+*.zip

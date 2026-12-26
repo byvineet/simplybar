@@ -292,10 +292,6 @@ Window {
         return win.theme.colors.textSecondary
     }
 
-    function openFontsFolder() {
-        Qt.openUrlExternally("file:///" + fontsDirPath.replace(/\\/g, "/"))
-    }
-
     Process {
         id: fontsCheckProc
         format: "text"
@@ -434,6 +430,7 @@ Window {
         searchResults = []
 
         const req = new XMLHttpRequest()
+        req.timeout = 10000
         req.onreadystatechange = function() {
             if (req.readyState !== XMLHttpRequest.DONE)
                 return
@@ -475,8 +472,9 @@ Window {
     color: "transparent"
     width: 680
     height: 520
-    x: Math.round(Screen.virtualX + (Screen.width - width) / 2)
-    y: Math.round(Screen.virtualY + (Screen.height - height) / 2)
+    readonly property var targetRect: ControlBus.resolveScreenRect(Screen)
+    x: Math.round(targetRect.virtualX + (targetRect.width - width) / 2)
+    y: Math.round(targetRect.virtualY + (targetRect.height - height) / 2)
     title: qsTr("Welcome to YASB")
 
     readonly property var activeWidgets: [
@@ -515,8 +513,8 @@ Window {
         border.color: win.theme.colors.controlBorder
         scale: btnMouse.pressed && enabledBtn ? 0.97 : 1.0
 
-        Behavior on color { ColorAnimation { duration: 130 } }
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
         Text {
             id: btnLabel
@@ -653,8 +651,8 @@ Window {
                 visible: opacity > 0.01
                 opacity: win.currentPage === 0 ? 1 : 0
                 x: win.currentPage === 0 ? 0 : -24
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
 
                 Flickable {
                     id: welcomeFlickable
@@ -861,8 +859,8 @@ Window {
                 visible: opacity > 0.01
                 opacity: win.currentPage === 1 ? 1 : 0
                 x: win.currentPage === 1 ? 0 : (win.currentPage < 1 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -1055,8 +1053,8 @@ Window {
                 visible: opacity > 0.01
                 opacity: win.currentPage === 2 ? 1 : 0
                 x: win.currentPage === 2 ? 0 : (win.currentPage < 2 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -1163,8 +1161,8 @@ Window {
                 visible: opacity > 0.01
                 opacity: win.currentPage === 3 ? 1 : 0
                 x: win.currentPage === 3 ? 0 : (win.currentPage < 3 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -1314,8 +1312,8 @@ Window {
                 visible: opacity > 0.01
                 opacity: win.currentPage === 4 ? 1 : 0
                 x: win.currentPage === 4 ? 0 : (win.currentPage < 4 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
 
                 Flickable {
                     id: appearanceFlickable
@@ -1826,8 +1824,8 @@ Window {
                 visible: opacity > 0.01
                 opacity: win.currentPage === 5 ? 1 : 0
                 x: win.currentPage === 5 ? 0 : 24
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
 
                 ColumnLayout {
                     anchors.centerIn: parent

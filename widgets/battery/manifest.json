@@ -1,8 +1,0 @@
-{
-  "id": "battery",
-  "type": "widget",
-  "title": "Battery",
-  "description": "Battery status with customizable low and critical battery alerts.",
-  "version": 1,
-  "released": "2026-12-13"
-}

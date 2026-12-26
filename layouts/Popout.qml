@@ -1,3 +1,4 @@
+// Adapted from YASBElestia. MIT License, Copyright (c) 2026 AshbornXS.
 import QtQuick
 import "../widgets/bus"
 import QtQuick.Shapes
@@ -61,8 +62,8 @@ Window {
         ? Qt.alpha(bar.theme.colors.background, ControlBus.surfaceOpacity)
         : bar.color
     property color panelBorderColor: bar.theme.colors.border
-    Behavior on panelColor { ColorAnimation { duration: 220; easing.type: Easing.InOutQuad } }
-    Behavior on panelBorderColor { ColorAnimation { duration: 220; easing.type: Easing.InOutQuad } }
+    Behavior on panelColor { ColorAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.InOutQuad } }
+    Behavior on panelBorderColor { ColorAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.InOutQuad } }
     // The widget whose full contents the panel shows and holds open, set by a click on it. A widget with a
     // `fullPopout` Component grows into it while pinned; another click on the widget unpins and closes it
     property Item pinnedWidget: null
@@ -294,7 +295,7 @@ Window {
     }
     onHoveredWidgetChanged: refresh()
     onHeldChanged: {
-        refresh()
+        Qt.callLater(popout.refresh)
         if (held && visible)
             raise()
     }
@@ -449,6 +450,17 @@ Window {
                 border.width: 1
                 border.color: Qt.alpha("#000000", 0.14)
             }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: panelBg.radius
+                anchors.rightMargin: panelBg.radius
+                height: 1
+                visible: panelBg.width > panelBg.radius * 2 + 8
+                color: Qt.alpha("#FFFFFF", popout.bar.theme.dark ? 0.08 : 0.30)
+            }
         }
 
         Shape {
@@ -469,8 +481,6 @@ Window {
         Item {
             id: body
 
-            readonly property real contentSlide: (1 - popout.contentsShown) * 8
-
             clip: true
             height: popout.vertical ? popout.length : Math.max(0, popout.shownDepth - popout.topConnectorGap)
             width: popout.vertical ? popout.shownDepth : popout.length
@@ -482,8 +492,12 @@ Window {
 
                 onHoveredChanged: popout.refresh()
             }
-            Loader {
-                id: loaderA
+            component PopoutSlot: Loader {
+                id: popoutSlot
+                required property bool isFront
+                readonly property real slotFactor: isFront ? popout.incoming : popout.outgoing
+                readonly property real effectiveShown: slotFactor * popout.contentsShown
+                readonly property real slideOffset: (1 - effectiveShown) * 12
 
                 anchors.bottom: popout.edge === "top" ? body.bottom : undefined
                 anchors.horizontalCenter: popout.vertical ? undefined : body.horizontalCenter
@@ -492,31 +506,22 @@ Window {
                 anchors.right: popout.edge === "left" ? body.right : undefined
                 anchors.top: popout.edge === "bottom" ? body.top : undefined
                 anchors.verticalCenter: popout.vertical ? body.verticalCenter : undefined
-                opacity: (popout.frontIsA ? popout.incoming : popout.outgoing) * popout.contentsShown
-                scale: 0.96 + 0.04 * popout.contentsShown
+                opacity: effectiveShown
+                scale: 0.95 + 0.05 * effectiveShown
                 transform: Translate {
-                    x: popout.edge === "left" ? -body.contentSlide : (popout.edge === "right" ? body.contentSlide : 0)
-                    y: popout.edge === "top" ? -body.contentSlide : (popout.edge === "bottom" ? body.contentSlide : 0)
+                    x: popout.edge === "left" ? -popoutSlot.slideOffset : (popout.edge === "right" ? slideOffset : 0)
+                    y: popout.edge === "top" ? -popoutSlot.slideOffset : (popout.edge === "bottom" ? slideOffset : 0)
                 }
                 visible: opacity > 0
             }
-            Loader {
-                id: loaderB
 
-                anchors.bottom: popout.edge === "top" ? body.bottom : undefined
-                anchors.horizontalCenter: popout.vertical ? undefined : body.horizontalCenter
-                anchors.left: popout.edge === "right" ? body.left : undefined
-                anchors.margins: popout.activePadding
-                anchors.right: popout.edge === "left" ? body.right : undefined
-                anchors.top: popout.edge === "bottom" ? body.top : undefined
-                anchors.verticalCenter: popout.vertical ? body.verticalCenter : undefined
-                opacity: (popout.frontIsA ? popout.outgoing : popout.incoming) * popout.contentsShown
-                scale: 0.96 + 0.04 * popout.contentsShown
-                transform: Translate {
-                    x: popout.edge === "left" ? -body.contentSlide : (popout.edge === "right" ? body.contentSlide : 0)
-                    y: popout.edge === "top" ? -body.contentSlide : (popout.edge === "bottom" ? body.contentSlide : 0)
-                }
-                visible: opacity > 0
+            PopoutSlot {
+                id: loaderA
+                isFront: popout.frontIsA
+            }
+            PopoutSlot {
+                id: loaderB
+                isFront: !popout.frontIsA
             }
         }
     }

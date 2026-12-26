@@ -5,7 +5,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../../layouts"
 import "../bus"
@@ -135,8 +134,6 @@ Item {
     onHolidayListOpenChanged: updateHolidayListHeight()
     onUpcomingListOpenChanged: updateUpcomingListHeight()
 
-    readonly property bool isViewingTodayMonth: viewYear === todayYear && viewMonth === todayMonth
-    readonly property bool isTodaySelected: selectedKey === todayKey
     readonly property bool hasSecondsInBar: settings.timeFormat.indexOf("s") !== -1
     readonly property bool is12HourFormat: settings.timeFormat.indexOf("AP") !== -1
         || settings.timeFormat.indexOf("ap") !== -1
@@ -235,7 +232,6 @@ Item {
     // The shared popout panel (layouts/Popout.qml) on the bar
     property real popoutCornerRadius: theme.popup.radius
     readonly property var popoutPanel: bar.popout ?? null
-    readonly property bool popoutPinned: popoutPanel?.pinnedWidget === root
     // Holds the shared hover panel back while the calendar drawer shows
     readonly property bool suppressPopout: calendarDrawer.shown
 
@@ -524,66 +520,6 @@ Item {
         loadPublicHolidays(viewYear)
     }
 
-    // Every date that carries at least one event, sorted — the map the
-    // upcoming chevrons step through
-    function eventDays(): var {
-        const days = []
-        const events = allCalendarEvents()
-        for (let i = 0; i < events.length; i++) {
-            const key = events[i].date
-            if (days.indexOf(key) === -1)
-                days.push(key)
-        }
-        return days.sort()
-    }
-
-    function gotoEventDay(dateKey) {
-        const parts = String(dateKey).split("-")
-        if (parts.length !== 3)
-            return
-        selectedYear = Number(parts[0])
-        selectedMonth = Number(parts[1]) - 1
-        selectedDay = Number(parts[2])
-        selectedKey = dateKey
-        setDisplayedMonth(selectedYear, selectedMonth)
-        eventPaneOpen = true
-        eventFormOpen = false
-        eventCategory = "event"
-        rebuildCalendar()
-        loadPublicHolidays(viewYear)
-    }
-
-    // Step to the next or previous day that has events, wrapping around at
-    // the ends of the event map
-    function stepEvent(offset: int) {
-        const days = eventDays()
-        if (days.length === 0)
-            return
-        const from = selectedKey && selectedKey.length > 0 ? selectedKey : todayKey
-        let target = ""
-        if (offset > 0) {
-            for (let i = 0; i < days.length; i++) {
-                if (days[i] > from) {
-                    target = days[i]
-                    break
-                }
-            }
-            if (target === "")
-                target = days[0]
-        } else {
-            for (let i = days.length - 1; i >= 0; i--) {
-                if (days[i] < from) {
-                    target = days[i]
-                    break
-                }
-            }
-            if (target === "")
-                target = days[days.length - 1]
-        }
-        if (target !== from)
-            gotoEventDay(target)
-    }
-
     // Retry the public-holiday feed after a failed request.
     function retryCalendarSources() {
         if (holidayFetchFailed) {
@@ -809,7 +745,7 @@ Item {
                         applyPublicHolidayEvents(collected, country, firstYear, lastYear)
                         loadQueuedHolidayRequest()
                         return
-                    } catch (error) { }
+                    } catch (error) { console.warn("Clock:", error) }
                 }
                 calendarHolidayStatus = anyRequestSucceeded
                     ? qsTr("No holiday dates are available for this region.")
@@ -822,6 +758,7 @@ Item {
             for (let i = 0; i < requestKeys.length; i++) {
                 const targetYear = firstYear + i
                 const request = new XMLHttpRequest()
+                request.timeout = 10000
                 let yearSettled = false
                 function settleCurrentYear(success) {
                     if (yearSettled)
@@ -855,7 +792,7 @@ Item {
                                     source: "holiday"
                                 })
                             }
-                        } catch (error) { }
+                        } catch (error) { console.warn("Clock:", error) }
                     }
                     settleYear()
                 }
@@ -882,6 +819,7 @@ Item {
         }
 
         const request = new XMLHttpRequest()
+        request.timeout = 10000
         let completed = false
         function googleFailed() {
             if (completed)
@@ -1515,10 +1453,20 @@ Item {
 
     Timer {
         id: tickTimer
-        interval: (calendarDrawer.shown || root.hasSecondsInBar) ? 1000 : 10000
+        function nextInterval(): int {
+            if (calendarDrawer.shown || root.hasSecondsInBar)
+                return 1000
+            const now = new Date()
+            return Math.max(1000, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50)
+        }
+        interval: nextInterval()
         running: true
-        repeat: true
-        onTriggered: root.updateClock()
+        repeat: false
+        onTriggered: {
+            root.updateClock()
+            interval = nextInterval()
+            restart()
+        }
     }
 
     Hotkey {
@@ -1537,8 +1485,8 @@ Item {
         border.width: 0
         scale: barMouse.pressed ? 0.96 : 1.0
 
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
         Row {
             id: barContent
@@ -2244,6 +2192,7 @@ Item {
                                         Label {
                                             Layout.fillWidth: true
                                             text: upcomingRow.modelData.title
+                                            textFormat: Text.PlainText
                                             color: root.settings.popupTextColor
                                             font.family: root.settings.popupFont.family
                                             font.pixelSize: 11

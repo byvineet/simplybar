@@ -1,3 +1,4 @@
+// Adapted from YASBElestia. MIT License, Copyright (c) 2026 AshbornXS.
 import QtQuick
 import QtQuick.Shapes
 import Yasb.Bar
@@ -29,8 +30,8 @@ Window {
     // Match the real rendered bar fill exactly, including its alpha and theme transitions.
     property color panelColor: bar.color
     property color panelBorderColor: bar.theme.colors.border
-    Behavior on panelColor { ColorAnimation { duration: 220; easing.type: Easing.InOutQuad } }
-    Behavior on panelBorderColor { ColorAnimation { duration: 220; easing.type: Easing.InOutQuad } }
+    Behavior on panelColor { ColorAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.InOutQuad } }
+    Behavior on panelBorderColor { ColorAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.InOutQuad } }
     // Set by the widget while something outside the panel, such as its stretch of the bar, should keep it open
     property bool keepOpen: false
     property int closeDelay: 300
@@ -282,6 +283,17 @@ Window {
             color: "transparent"
             border.width: 1
             border.color: Qt.alpha("#000000", 0.14)
+        }
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: panelBg.radius
+            anchors.rightMargin: panelBg.radius
+            height: 1
+            visible: panelBg.width > panelBg.radius * 2 + 8
+            color: Qt.alpha("#FFFFFF", drawer.bar.theme.dark ? 0.08 : 0.30)
         }
     }
 

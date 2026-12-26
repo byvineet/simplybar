@@ -1,12 +1,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../bus"
 

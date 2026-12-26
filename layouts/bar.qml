@@ -14,21 +14,21 @@ IslandBar {
     // Flat translucent glass — tints smoothly with active music accent when playing,
     // falling back to the theme's neutral smoked glass.
     color: theme.popup.background
-    border.width: 0.5
+    border.width: ControlBus.barShowBorder ? 0.5 : 0
     border.color: theme.colors.border
 
-    // Buttery recolour on wallpaper / accent / dark-mode changes
-    Behavior on color { ColorAnimation { duration: 320; easing.type: Easing.InOutQuad } }
-    Behavior on border.color { ColorAnimation { duration: 320; easing.type: Easing.InOutQuad } }
+    // Animate colour changes on wallpaper / accent / dark-mode changes
+    Behavior on color { ColorAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.InOutQuad } }
+    Behavior on border.color { ColorAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.InOutQuad } }
 
     // Connected top rail + floating-bottom islands
-    railHeight: 5
+    railHeight: ControlBus.barRailHeight
     radius: ControlBus.barRadius
     edgeRadius: 0
 
-    // Breathing room that matches the rest of the premium set
-    padding: 12
-    spacing: 6
+    // Spacing around bar content
+    padding: ControlBus.barPadding
+    spacing: ControlBus.barSpacing
 
     // Shared Popout Panel
     property Popout popout: Popout { bar: bar }
@@ -145,21 +145,45 @@ IslandBar {
         widgetLayoutApplyTimer.restart()
     }
 
+    // Re-apply saved slot positions briefly after startup so widgets whose
+    // loaders or settings finish after Component.onCompleted still land in
+    // their saved left/center/right slot.
+    property int _startupApplyPass: 0
+    Timer {
+        id: startupPositionRetryTimer
+        interval: 250
+        repeat: true
+        running: false
+        onTriggered: {
+            bar.applyWidgetPositions()
+            bar._startupApplyPass++
+            if (bar._startupApplyPass >= 4)
+                stop()
+        }
+    }
+
     Component.onCompleted: {
-        // The host has finished building every slot's widgets; place them
-        // wherever Settings says before the first frame shows.
         applyWidgetPositions()
+        scheduleWidgetPositionApply()
+        _startupApplyPass = 0
+        startupPositionRetryTimer.restart()
     }
     Component.onDestruction: popout.hide()
 
     Connections {
         target: ControlBus
         function onBarWidgetPositionsChanged(): void { bar.scheduleWidgetPositionApply() }
+        function onSettingsLoadedChanged(): void {
+            if (ControlBus.settingsLoaded)
+                bar.scheduleWidgetPositionApply()
+        }
     }
 
     HoverHandler {
         onHoveredChanged: {
-            if (!hovered)
+            if (hovered)
+                ControlBus.setTargetScreen(bar.Screen)
+            else
                 bar.popout.hoveredWidget = null
         }
         onPointChanged: bar.popout.hoveredWidget = hovered ? bar.popoutWidgetAt(point.scenePosition) : null
@@ -309,13 +333,13 @@ IslandBar {
                 ActionItem {
                     glyph: "settings"
                     text: qsTr("SimplyBar Settings")
-                    onTriggered: ControlBus.openSettings("general")
+                    onTriggered: ControlBus.openSettingsOn("general", bar.Screen)
                 }
 
                 ActionItem {
                     glyph: "auto_awesome"
                     text: qsTr("Setup Wizard")
-                    onTriggered: ControlBus.openOnboarding()
+                    onTriggered: ControlBus.openOnboardingOn(bar.Screen)
                 }
 
                 MenuSeparator {}

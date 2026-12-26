@@ -1,11 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../bus"
 
@@ -116,16 +114,18 @@ Item {
 
     readonly property bool effectiveWifiOn: ControlBus.wifiPendingState !== -1
         ? (ControlBus.wifiPendingState === 1)
-        : wifi.enabled
+        : (wifi?.enabled ?? false)
     readonly property bool effectiveBtOn: ControlBus.btPendingState !== -1
         ? (ControlBus.btPendingState === 1)
-        : bluetooth.radioOn
+        : (bluetooth?.radioOn ?? false)
 
     function barNetworkIcon(): string {
         const icons = settings.icons
         if (ControlBus.wifiPendingState === 0)
             return icons.networkOffline
-        const primary = network.primary
+        const primary = network?.primary
+        if (!primary)
+            return (ControlBus.wifiPendingState === 1 || (wifi?.enabled ?? false)) ? icons.wifi : icons.networkOffline
         if (primary.kind === "ethernet")
             return primary.connectivity === "internet" ? icons.ethernet : icons.ethernetError
         if (primary.kind === "wifi") {
@@ -137,7 +137,7 @@ Item {
         }
         if (primary.kind !== "none")
             return primary.connectivity === "internet" ? icons.ethernet : icons.ethernetError
-        if (ControlBus.wifiPendingState === 1 || wifi.enabled)
+        if (ControlBus.wifiPendingState === 1 || (wifi?.enabled ?? false))
             return icons.wifi
         return icons.networkOffline
     }
@@ -183,6 +183,7 @@ Item {
     implicitWidth: ControlBus.controlCenterPillEnabled ? Math.round(barIconsRow.implicitWidth + 16) : 0
     implicitHeight: ControlBus.controlCenterPillEnabled ? 28 : 0
     Component.onCompleted: ControlBus.registerTheme(center.theme)
+    Component.onDestruction: ControlBus.unregisterTheme(center.theme)
     Accessible.role: Accessible.Button
     Accessible.name: qsTr("Control center")
     Accessible.onPressAction: ControlBus.toggle(center.Screen.name)
@@ -201,13 +202,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: center.settings.tileRadius
-        color: triggerArea.pressed ? center.theme.colors.pressed : "transparent"
+        color: "transparent"
         border.width: 0
         scale: triggerArea.pressed ? 0.96 : 1
-
-        Behavior on color {
-            ColorAnimation { duration: 150 }
-        }
+        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
         Behavior on scale {
             NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
         }
@@ -222,11 +220,11 @@ Item {
                 id: barNetworkIconView
 
                 readonly property bool connected: ControlBus.wifiPendingState !== 0
-                    && ((network.primary.kind !== "none" && network.primary.connectivity === "internet")
+                    && (((network?.primary?.kind ?? "none") !== "none" && network?.primary?.connectivity === "internet")
                         || ControlBus.wifiPendingState === 1
-                        || wifi.enabled)
+                        || (wifi?.enabled ?? false))
                 readonly property bool hasWarning: ControlBus.wifiPendingState === -1
-                    && network.primary.kind !== "none" && network.primary.connectivity !== "internet"
+                    && (network?.primary?.kind ?? "none") !== "none" && network?.primary?.connectivity !== "internet"
 
                 anchors.verticalCenter: parent.verticalCenter
                 text: center.barNetworkIcon()
@@ -256,7 +254,7 @@ Item {
                 id: barBtIconBox
 
                 readonly property bool isOn: center.effectiveBtOn
-                readonly property bool hasDevice: isOn && bluetooth.connected.length > 0
+                readonly property bool hasDevice: isOn && ((bluetooth?.connected?.length ?? 0) > 0)
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: barBtIconView.implicitWidth
@@ -293,8 +291,8 @@ Item {
             Item {
                 id: barVolIconBox
 
-                readonly property bool isMuted: speakers.muted
-                readonly property int level: speakers.volume
+                readonly property bool isMuted: speakers?.muted ?? false
+                readonly property int level: speakers?.volume ?? 0
 
                 anchors.verticalCenter: parent.verticalCenter
                 width: barVolIconView.implicitWidth

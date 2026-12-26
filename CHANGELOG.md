@@ -1,40 +1,42 @@
-# SimplyBar Changelog
+# Changelog
 
-All notable changes between SimplyBar v1 and v2.0.0.
+## 4.0.0 (2026-12-26)
 
----
+### Added
+- Active Window pill with app icon and quick Minimize/Close actions.
+- Performance Monitor drawer for CPU, GPU, memory, network and uptime.
+- Word-synced lyrics, with line-synced and plain text fallback.
+- Media visualizer presets and sensitivity, scrolling titles and smoother player animations.
+- User profile header in the Control Center; each detail can be hidden in Settings.
+- Reorderable quick tiles, a notification limit and per-app notification muting.
+- Bar and popup style settings: spacing, padding, height, border, fonts, icon sizes and corner radius.
+- Wallpaper transition styles and duration.
+- Screen selection for the Control Center, Notes & Todo and Performance Monitor.
 
-## v2.0.0
+### Changed
+- Battery power modes now use YASB's built-in service.
+- More consistent animations and hover colors in dark and light themes.
 
-### Major Additions
+### Fixed
+- Wallpaper Accent no longer turns blue on black, white or gray wallpapers.
+- "Clear all notifications" now works.
+- Bar widgets keep their Left/Center/Right position after a restart.
 
-- **Settings Window (`SettingsWindow.qml`)**: Integrated a dedicated, animated Settings window organized into **General**, **Appearance**, **Widgets**, and **About** pages. Configure theme mode, accent color, surface opacity, bar corner radius, widget visibility, Left/Center/Right bar placement, custom hotkeys, and per-widget options without editing `config.yaml` manually.
-- **First-Launch Setup Wizard (`OnboardingWindow.qml`)**: Added an interactive 6-step onboarding wizard covering the bar overview, widget tour, weather city setup, automated font installation (`install-fonts.ps1`), optional Matugen detection, and theme/media accent preferences.
-- **Notes & Todo (`notestodo`)**: Added a left-edge drawer (`yasb-edge-left`, toggleable with `Alt+Shift+N`) for quick notes, tasks, priorities, and calendar event synchronization.
-- **SimplyEnter (`SimplyEnter.qml`)**: Added a centered quick command palette (`Alt+Space` default) supporting bar/Windows actions, inline math (`=`), app/command execution (`>`), and web search (`?` via Google, DuckDuckGo, or Bing).
-- **Connectivity Pill (`statuspill`)**: Replaced `amnweb.controlcenter` on the main bar with a dedicated `statuspill` widget for Wi-Fi, Bluetooth, and volume status.
-- **Centralized Settings Persistence (`ControlBus.qml`)**: Settings are now saved to `%LOCALAPPDATA%\YASB\user-settings.json` with automatic schema migration (`configVersion: 10`), keeping user preferences intact across config updates.
-- **Shared Connectivity Status (`OnlineStatus.qml`)**: Added a shared internet connectivity probe so all online widgets (Weather, Calendar holidays, Media lyrics, Settings/Onboarding city search) report consistent offline/online states and recover automatically on reconnect.
+### Removed
+- SimplyEnter command palette and its Alt+Space shortcut.
 
-### Animations & Motion
+## 3.0.0 (2026-12-14)
 
-- **Unified Motion Language (`ControlBus.qml`)**: Standardized spatial reveal curves, fade durations, and `0.68` exit timing scales across `Popout`, `IslandDrawer`, `SimplyEnter`, `SettingsWindow`, and `OnboardingWindow`.
-- **Weather City Search Animation**: Added smooth expand/collapse height, fade, and vertical slide animations when opening and closing the inline **Change City** menu in `Weather.qml`, with automatic input focus.
-- **Settings & Setup Wizard Animations**: Added animated open/close transitions (fade + scale) to both `SettingsWindow` and `OnboardingWindow`, plus smooth crossfade and vertical slide transitions when switching pages in Settings.
-- **In-Panel Transitions**: Added smooth expand/collapse animations for Settings widget cards, Calendar event details, Upcoming/Holidays lists, and bar/border color transitions.
+- Updated for YASB 3.0 changes to Wi-Fi, Bluetooth and wallpaper services.
+- Settings, notes and timers are now stored in SimplyBar's own YASB data folder.
+- Fixed errors after bar reloads and the Settings sidebar contrast.
 
-### Widget Improvements
+## 2.0.0
 
-- **Clock & Calendar**: Added public holidays by country code with offline caching, an Upcoming events list, personal events (Event, Festival, Birthday categories), week numbers, configurable first day of week, and up to eight world clocks managed in Settings. Fixed month-heading alignment when navigating months/years.
-- **Media Player**: Separated the 5-bar compact visualizer from a 36-band expanded visualizer (active only when open and playing), added scroll-over-island volume control, adjustable lyrics timing offset (`-1000 ms` to `+1000 ms`), improved track/duration matching, in-memory lyrics caching, and retry handling.
-- **Weather**: Added persistent forecast caching for offline/refresh states, last-updated timestamps, request timeouts, retry actions, and fixed hourly `Now` alignment.
-- **Control Center**: Split Wi-Fi, Bluetooth, Focus Timers (with persistent countdown/stopwatch state across reloads), and Power actions (with confirmation for Sign out, Restart, and Shut down) into dedicated sub-pages.
-- **Battery**: Added `power-mode.ps1`, configurable low/critical thresholds, and customizable Windows alert notifications.
-- **Hot Corners**: Made left and right corners independently configurable (Brightness, Volume, or Off) with adjustable zone dimensions and scroll steps.
-- **System Tray**: Added a max-height scrollable overflow popup and improved drag-and-drop pinning calculations.
+- Added the Settings window, first-launch setup wizard, Notes & Todo, SimplyEnter and the connectivity pill.
+- Added public holidays, personal events, world clocks and a larger media visualizer.
+- Added offline weather caching, Focus Timers, Power actions and configurable Hot Corners.
 
----
+## 1.0.0
 
-## v1.0.0
-
-- Initial release as a floating modular desktop bar (`Unified Glass UI`) with `Popout` and `YasbIslandDrawer` panels, Weather, Clock, Media, Battery, Systray, Control Center, Wallpapers, and Hot Corners.
+- First release: floating bar with weather, clock, media, battery, system tray, Control Center, wallpapers and hot corners.

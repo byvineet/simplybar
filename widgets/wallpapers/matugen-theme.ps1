@@ -19,11 +19,9 @@ $ErrorActionPreference = 'Stop'
 function Get-CurrentWallpaperPath {
     $desk = Get-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue
     if ($desk) {
-        foreach ($name in @('TranscodedImageWallpaper', 'WallPaper')) {
-            $p = $desk.$name
-            if ($p -and (Test-Path -LiteralPath $p)) {
-                return [string]$p
-            }
+        $p = $desk.WallPaper
+        if ($p -is [string] -and $p.Trim().Length -gt 0 -and (Test-Path -LiteralPath $p)) {
+            return $p
         }
     }
     return $null
@@ -66,7 +64,7 @@ function Load-CacheMap([string]$cacheFile) {
 
 function Save-CacheMap([hashtable]$map, [string]$cacheFile) {
     if ($map.Count -gt 200) {
-        $keysToKeep = $map.Keys | Select-Object -Last 200
+        $keysToKeep = $map.Keys | Sort-Object { [int64]($map[$_].mtime) } -Descending | Select-Object -First 200
         $trimmedMap = @{}
         foreach ($k in $keysToKeep) { $trimmedMap[$k] = $map[$k] }
         $map = $trimmedMap
@@ -75,8 +73,36 @@ function Save-CacheMap([hashtable]$map, [string]$cacheFile) {
     Set-Content -LiteralPath $cacheFile -Value $cacheJson -Encoding UTF8 -NoNewline
 }
 
+# Matugen falls back to blue when an image has no usable color, so detect near-gray wallpapers
+function Test-Grayscale([string]$imagePath) {
+    $source = $null
+    $thumb = $null
+    try {
+        Add-Type -AssemblyName System.Drawing
+        $source = [System.Drawing.Image]::FromFile($imagePath)
+        $thumb = New-Object System.Drawing.Bitmap($source, 64, 64)
+        $colorful = 0
+        for ($x = 0; $x -lt 64; $x++) {
+            for ($y = 0; $y -lt 64; $y++) {
+                $c = $thumb.GetPixel($x, $y)
+                $max = [Math]::Max($c.R, [Math]::Max($c.G, $c.B))
+                $min = [Math]::Min($c.R, [Math]::Min($c.G, $c.B))
+                if (($max - $min) -gt 24) { $colorful++ }
+            }
+        }
+        return ($colorful -lt 41)  # under 1% of pixels
+    } catch {
+        return $false  # formats System.Drawing can't read keep the default scheme
+    } finally {
+        if ($thumb) { $thumb.Dispose() }
+        if ($source) { $source.Dispose() }
+    }
+}
+
 function Invoke-MatugenColors([string]$matugenExe, [string]$imagePath) {
-    $rawJson = & $matugenExe image $imagePath --json hex --source-color-index 0 -r nearest -q
+    $schemeArgs = @()
+    if (Test-Grayscale $imagePath) { $schemeArgs = @('-t', 'scheme-monochrome') }
+    $rawJson = & $matugenExe image $imagePath @schemeArgs --json hex --source-color-index 0 -r nearest -q
     if ($LASTEXITCODE -ne 0 -or -not $rawJson) { return $null }
     $parsed = $rawJson | ConvertFrom-Json
     if (-not $parsed -or -not $parsed.colors) { return $null }
@@ -103,12 +129,16 @@ if ($PreCacheFolder) {
     $cacheMap = Load-CacheMap $cacheFile
     $matugenExe = $null
     $updated = $false
+    $processed = 0
+    $maxPerRun = 3
     $exts = @('.jpg', '.jpeg', '.png', '.bmp', '.webp')
 
     foreach ($folder in $folders) {
+        if ($processed -ge $maxPerRun) { break }
         $files = Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue |
             Where-Object { $exts -contains $_.Extension.ToLowerInvariant() }
         foreach ($f in $files) {
+            if ($processed -ge $maxPerRun) { break }
             $normKey = Normalize-Key $f.FullName
             $mtime = $f.LastWriteTimeUtc.Ticks
             $cachedEntry = $cacheMap[$normKey]
@@ -117,9 +147,10 @@ if ($PreCacheFolder) {
             }
             if (-not $matugenExe) {
                 $matugenExe = Find-MatugenExe
-                if (-not $matugenExe) { exit 1 }
+                if (-not $matugenExe) { exit 0 }
             }
             $colors = Invoke-MatugenColors $matugenExe $f.FullName
+            $processed++
             if ($colors) {
                 $cacheMap[$normKey] = [PSCustomObject]@{
                     mtime  = $mtime
@@ -166,8 +197,7 @@ if ($cachedEntry -and $cachedEntry.mtime -eq $mtime -and $cachedEntry.colors) {
 
 $matugenExe = Find-MatugenExe
 if (-not $matugenExe) {
-    Write-Error "matugen.exe not found"
-    exit 1
+    exit 0
 }
 
 $colors = Invoke-MatugenColors $matugenExe $imgPath

@@ -1,20 +1,8 @@
 import QtQuick
 import Yasb.Themes
 
-// SimplyBar theme — fully transparent bar, flat (gradient-free) surfaces,
-// Google Sans typography and Material Symbols Rounded (Apache-2.0) icons.
-//
-// FONT INSTALL (one-time, automatic in SimplyBar Welcome Wizard):
-//   • Google Sans for interface typography.
-//   • Material Symbols Rounded for the interface icons.
-//   The installer saves them as GoogleSans.ttf and MaterialSymbolsRounded.ttf
-//   in the current user's Windows Fonts directory. The font family names below
-//   remain Google Sans and Material Symbols Rounded.
-//
-// FALLBACKS: if you remove these fonts later, restore the Segoe lines
-// (font.family: "Segoe UI Variable Text", iconFont.family: "Segoe Fluent Icons")
-// and re-download the original widget files — the icon names below are
-// Material Symbols ligatures, not Segoe codepoints.
+// SimplyBar theme: transparent bar, flat surfaces, Google Sans text and
+// Material Symbols Rounded icons. Icon names are Material Symbols ligatures.
 Theme {
     id: premiumTheme
 
@@ -39,8 +27,8 @@ Theme {
         border: dark ? Qt.alpha("#FFFFFF", 0.16) : Qt.alpha("#000000", 0.11)
         divider: dark ? Qt.alpha("#FFFFFF", 0.085) : Qt.alpha("#000000", 0.07)
 
-        hover: dark ? Qt.alpha("#FFFFFF", 0.09) : Qt.alpha("#000000", 0.05)
-        pressed: dark ? Qt.alpha("#FFFFFF", 0.055) : Qt.alpha("#000000", 0.035)
+        hover: dark ? Qt.alpha("#FFFFFF", 0.065) : Qt.alpha("#000000", 0.05)
+        pressed: dark ? Qt.alpha("#FFFFFF", 0.095) : Qt.alpha("#000000", 0.08)
         // Follows the accent — including the wallpaper-sampled one
         selected: Qt.alpha(colors.accent, dark ? 0.22 : 0.16)
 

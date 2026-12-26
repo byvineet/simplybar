@@ -1,3 +1,4 @@
+// Adapted from YASB Reborn's Systray widget. MIT License, Copyright (c) 2024 amnweb.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -433,8 +434,12 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 4
+                radius: 10
                 color: "transparent"
+                scale: toggleTap.pressed ? 0.94 : 1.0
+
+                Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+                Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
             }
 
             Label {
@@ -475,6 +480,7 @@ Item {
             }
 
             TapHandler {
+                id: toggleTap
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onTapped: (point, mouseButton) => {
                     if (mouseButton === Qt.LeftButton)
@@ -591,7 +597,22 @@ Item {
                 }
 
                 MenuItem {
-                    text: "Refresh Systray"
+                    id: refreshItem
+                    text: qsTr("Refresh Systray")
+                    padding: 8
+                    contentItem: Text {
+                        text: refreshItem.text
+                        textFormat: Text.PlainText
+                        color: systray.settings.menuTextColor
+                        font: systray.settings.menuFont
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        implicitWidth: 164
+                        implicitHeight: 32
+                        radius: Math.max(6, systray.settings.menuRadius - 4)
+                        color: refreshItem.highlighted ? systray.theme.colors.hover : "transparent"
+                    }
                     onTriggered: tray.refresh()
                 }
             }

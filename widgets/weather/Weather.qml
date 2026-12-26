@@ -5,19 +5,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../../layouts"
 import "../bus"
 
-// Premium Weather — the bar's glyph-and-temperature pill.
-//
-// Hover grows a COMPACT card out of the bar in the shared popout
-// panel (layouts/Popout.qml): place, glyph, temperature, what it
-// feels like, humidity, wind, the day's min and max — everything at
-// a glance, in the same breath of air every other widget uses.
-// Reads the place saved under locationId "weather" (choose it once
-// in YASB's stock Weather widget, or in the welcome guide).
+// Weather: glyph and temperature pill on the bar. Hovering shows a compact card.
+// Uses the custom city from ControlBus, or the place saved under locationId "weather".
 Item {
     id: root
 
@@ -178,7 +171,7 @@ Item {
             try {
                 if (typeof forecast.refresh === "function")
                     forecast.refresh()
-            } catch (e) { }
+            } catch (e) { console.warn("Weather:", e) }
         }
     }
 
@@ -188,7 +181,7 @@ Item {
             try {
                 activeRequest.onreadystatechange = null
                 activeRequest.abort()
-            } catch (e) { }
+            } catch (e) { console.warn("Weather:", e) }
             activeRequest = null
         }
     }
@@ -540,8 +533,8 @@ Item {
         border.width: 0
         scale: area.pressed ? 0.96 : 1.0
 
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
         Row {
             id: row
@@ -681,7 +674,7 @@ Item {
                         font.family: root.theme.popup.iconFont.family
                         font.pixelSize: 22
                         RotationAnimation on rotation {
-                            running: !root.isOfflineState && !root.isServiceErrorState && root.effectiveHasLocation && !root.effectiveReady
+                            running: weatherStatusGlyph.visible && !root.isOfflineState && !root.isServiceErrorState && root.effectiveHasLocation && !root.effectiveReady
                             from: 0
                             to: 360
                             duration: 900
@@ -818,7 +811,7 @@ Item {
         }
     }
 
-    // HORIZONTAL WEATHER DRAWER — compact Caelestia-style overview
+    // HORIZONTAL WEATHER DRAWER — compact overview
     IslandDrawer {
         id: weatherDrawer
 
@@ -851,6 +844,7 @@ Item {
                 cityError = ""
                 cityResults = []
                 const req = new XMLHttpRequest()
+                req.timeout = 10000
                 req.onreadystatechange = function() {
                     if (req.readyState !== XMLHttpRequest.DONE)
                         return

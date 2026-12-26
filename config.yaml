@@ -21,6 +21,7 @@ bars:
       left:
         - weather
         - clock
+        - activewindow
       center:
         - media
       right:

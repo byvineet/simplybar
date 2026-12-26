@@ -6,18 +6,10 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
-import Yasb.Common
-import Yasb.Themes
 import "../bus"
 
-// Premium Media — the bar's compact now-playing island.
-//
-// On hover the WIDGET stretches a little (the track's name gets
-// room to breathe) and the shared hover panel opens as a clean,
-// rounded glass card: a circular cover, track details, seek bar,
-// controls and horizontal spectrum bars. The LYRICS pill widens the island
-// sideways with the same spring, and the synced words fill in
-// dashboard media tab carried over whole. A click plays or pauses.
+// Media: compact now-playing island on the bar. Hovering opens the player
+// card with artwork, seek bar, controls, visualizer and synced lyrics.
 Item {
     id: root
 
@@ -38,6 +30,7 @@ Item {
         if (!hasTrack) {
             lyricsExpanded = false
             lyricsWidth = 0
+            lyricsHeight = 0
             if (popoutPanel?.widget === root)
                 popoutPanel.close()
         }
@@ -55,6 +48,8 @@ Item {
 
     readonly property color fallbackAccent: root.bar.theme.colors.accent
     property color accent: fallbackAccent
+    Behavior on accent { ColorAnimation { duration: 480; easing.type: Easing.InOutCubic } }
+    readonly property color brightAccent: Qt.lighter(root.accent, root.bar.theme.dark ? 1.24 : 1.18)
     onFallbackAccentChanged: {
         if (!ControlBus.mediaDynamicAccent)
             root.accent = root.fallbackAccent
@@ -75,10 +70,8 @@ Item {
         function onOnlineStatusChanged() {
             if (ControlBus.isOnline && root.lyricsState === "error" && root.hasTrack && ControlBus.mediaShowLyrics)
                 root.retryLyrics()
-            else if (!ControlBus.isOnline && root.activeLyricsRequest) {
+            else if (!ControlBus.isOnline && root.lyricsState === "loading")
                 root.abortLyricsRequest()
-                root.lyricsState = "error"
-            }
         }
     }
     readonly property real songProgress: nowPlaying.duration > 0
@@ -88,7 +81,7 @@ Item {
     property real smoothProgress: songProgress
 
     Behavior on accent {
-        ColorAnimation { duration: 280; easing.type: Easing.InOutCubic }
+        ColorAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.InOutQuad }
     }
 
     // The shared hover panel — the island's life support
@@ -102,22 +95,30 @@ Item {
 
     // LYRICS — the pane that widens the island
 
-    // The lyrics pane's width, eased in and out to widen the whole
-    // island with it, dynamic-island style
+    readonly property bool lyricsVertical: ControlBus.mediaLyricsLayout === "vertical"
     property real lyricsWidth: 0
+    property real lyricsHeight: 0
     Behavior on lyricsWidth {
-        NumberAnimation { duration: 480; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.38, 1.21, 0.22, 1, 1, 1] }
+        NumberAnimation { duration: Math.round(ControlBus.motionSpatialDuration * 1.4); easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve }
+    }
+    Behavior on lyricsHeight {
+        NumberAnimation { duration: Math.round(ControlBus.motionSpatialDuration * 1.4); easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve }
     }
     property bool lyricsExpanded: false
+
+    function syncLyricsDimensions() {
+        lyricsWidth = (lyricsExpanded && !lyricsVertical) ? 350 : 0
+        lyricsHeight = (lyricsExpanded && lyricsVertical) ? 248 : 0
+    }
 
     // The shared bar popout reads this property. Keeping the lyrics pane open
     // pins the player island in place while the playhead/lyrics are updating.
     readonly property bool keepOpen: lyricsExpanded
 
+    onLyricsVerticalChanged: syncLyricsDimensions()
+
     onLyricsExpandedChanged: {
-        // Expansion is user state, not a side effect of lyric availability.
-        // Keep the pane's width even while a new track/session is loading.
-        lyricsWidth = lyricsExpanded ? 320 : 0
+        syncLyricsDimensions()
         if (lyricsExpanded)
             Qt.callLater(() => {
                 if (root.lyricsExpanded && root.popoutPanel?.visible)
@@ -125,15 +126,23 @@ Item {
             })
     }
 
-    // Look up synced lyrics using the current track title and artist.
-    // Each line includes its time in seconds, or -1 when unsynced.
-    property var lyrics: []
-    property string lyricsKey: ""
-    property string lyricsTrackKey: ""
-    property var lyricsCache: ({})
-    property var activeLyricsRequest: null
-    // loading, ready, error or none
-    property string lyricsState: "none"
+    // Dedicated dual-source lyrics fetcher (Lastwave Lyrics + LRCLIB) with DataFolder cache.
+    readonly property LyricsService lyricsService: LyricsService {
+        id: lyricsSvc
+        enabled: ControlBus.mediaShowLyrics
+        online: ControlBus.isOnline
+        available: nowPlaying.available
+        title: nowPlaying.title || ""
+        artist: nowPlaying.artist || ""
+        duration: nowPlaying.duration || 0
+    }
+
+    readonly property var lyrics: lyricsSvc.lyrics
+    readonly property string lyricsState: lyricsSvc.state
+    readonly property string lyricsSyncMode: lyricsSvc.syncMode
+    readonly property string lyricsSource: lyricsSvc.source
+    readonly property string lyricsSourceUrl: lyricsSvc.sourceUrl
+    readonly property bool lyricsRequiresCredit: lyricsSvc.requiresCredit
     property real playhead: 0
     property real anchorPosition: 0
     property real anchorTime: 0
@@ -153,6 +162,8 @@ Item {
     readonly property real lyricTime: playhead - lyricsDelay
 
     readonly property int lyricIndex: {
+        if (lyrics.length === 0)
+            return -1
         let found = -1
         for (let i = 0; i < lyrics.length; i++) {
             if (lyrics[i].time < 0)
@@ -164,280 +175,51 @@ Item {
         return found
     }
 
-    function parseLrc(text: string): var {
-        const lines = []
-        const lineTag = /\[(\d+):(\d{1,2})(?:\.(\d{1,3}))?\]/g
-        const wordTag = /<(\d+):(\d{1,2})(?:\.(\d{1,3}))?>/g
-        const secondsFromParts = (minutes, seconds, fraction) => {
-            const fractionText = String(fraction || "")
-            const decimal = fractionText.length > 0 ? Number("0." + fractionText) : 0
-            return Number(minutes) * 60 + Number(seconds) + decimal
-        }
-        for (const rawLine of String(text || "").split(/\r?\n/)) {
-            const raw = rawLine.trim()
-            if (!raw)
-                continue
-            const body = raw.replace(/\[[^\]]*\]/g, "")
-            const marks = []
-            let words = ""
-            let last = 0
-            let match
-            wordTag.lastIndex = 0
-            while ((match = wordTag.exec(body)) !== null) {
-                words += body.slice(last, match.index)
-                marks.push({
-                    time: secondsFromParts(match[1], match[2], match[3]),
-                    offset: words.length
-                })
-                last = match.index + match[0].length
-            }
-            words += body.slice(last)
-            const trimmed = words.replace(/^\s+/, "")
-            const shift = words.length - trimmed.length
-            words = trimmed.replace(/\s+$/, "")
-            if (!words)
-                continue
-            for (const mark of marks)
-                mark.offset = Math.max(0, Math.min(words.length, mark.offset - shift))
-            lineTag.lastIndex = 0
-            while ((match = lineTag.exec(raw)) !== null) {
-                lines.push({
-                    time: secondsFromParts(match[1], match[2], match[3]),
-                    text: words,
-                    marks: marks
-                })
-            }
-        }
-        return lines.sort((a, b) => a.time - b.time)
-    }
-
-    property real charSeconds: 0.11
-
-    function sungChars(index: int, at: real): real {
-        const line = lyrics[index]
-        if (!line || Number(line.time) < 0)
-            return 0
-
-        const text = String(line.text || "")
-        const length = text.length
-        const marks = Array.isArray(line.marks) ? line.marks : []
-        if (marks.length > 0) {
-            let chars = 0
-            for (let i = 0; i < marks.length; i++) {
-                const mark = marks[i]
-                const next = marks[i + 1]
-                if (at < Number(mark.time))
-                    break
-                const start = Math.max(0, Math.min(length, Number(mark.offset) || 0))
-                const end = next ? Math.max(start, Math.min(length, Number(next.offset) || 0)) : length
-                const span = next
-                    ? Math.max(0.05, Number(next.time) - Number(mark.time))
-                    : Math.max(0.3, (end - start) * charSeconds)
-                chars = start + (end - start) * Math.min(1, Math.max(0, (at - Number(mark.time)) / span))
-            }
-            return chars
-        }
-
-        const nextLine = lyrics[index + 1]
-        const gap = nextLine && Number(nextLine.time) >= 0
-            ? Number(nextLine.time) - Number(line.time) : 4
-        const span = Math.max(0.6, Math.min(gap * 0.9, length * charSeconds))
-        return length * Math.max(0, Math.min(1, (at - Number(line.time)) / span))
-    }
-
-    function escapeHtml(text: string): string {
-        return String(text || "").replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    }
-
-    function karaoke(text: string, chars: real, lit: color, dim: color): string {
-        const safeText = String(text || "")
-        const whole = Math.max(0, Math.min(safeText.length, Math.floor(Number(chars) || 0)))
-        const edge = safeText.charAt(whole)
-        const tint = Qt.tint(dim, Qt.alpha(lit, Math.max(0, Math.min(1, (Number(chars) || 0) - whole))))
-        return `<span style=\"color:${lit}\">${escapeHtml(safeText.slice(0, whole))}</span>`
-            + (edge ? `<span style=\"color:${tint}\">${escapeHtml(edge)}</span>` : "")
-            + `<span style=\"color:${dim}\">${escapeHtml(safeText.slice(whole + 1))}</span>`
+    function lyricWordTiming(lineIndex: int, wordIndex: int): var {
+        const line = lyrics[lineIndex]
+        if (!line)
+            return { start: 0, end: 0 }
+        const words = (line.words && line.words.length > 0) ? line.words : []
+        const w = words[wordIndex]
+        if (!w)
+            return { start: 0, end: 0 }
+        const wStart = Number(w.start)
+        if (!isFinite(wStart) || wStart < 0)
+            return { start: -1, end: -1 }
+        const nextLine = lineIndex + 1 < lyrics.length ? lyrics[lineIndex + 1] : null
+        const lineEndFallback = Number(line.endTime) >= Number(line.time)
+            ? Number(line.endTime)
+            : (nextLine && Number(nextLine.time) > Number(line.time)
+                ? Number(nextLine.time)
+                : Number(line.time) + 4)
+        const nextW = wordIndex + 1 < words.length ? words[wordIndex + 1] : null
+        const rawEnd = Number(w.end)
+        const wEnd = (isFinite(rawEnd) && rawEnd > wStart)
+            ? rawEnd
+            : (nextW && isFinite(Number(nextW.start)) && Number(nextW.start) > wStart
+                ? Number(nextW.start)
+                : Math.max(wStart + 0.35, lineEndFallback))
+        return { start: wStart, end: Math.max(wStart + 0.04, wEnd) }
     }
 
     function abortLyricsRequest() {
-        if (!activeLyricsRequest)
-            return
-        try {
-            activeLyricsRequest.onreadystatechange = null
-            activeLyricsRequest.onerror = null
-            activeLyricsRequest.abort()
-        } catch (e) { }
-        activeLyricsRequest = null
-    }
-
-    function currentLyricsTrackKey(): string {
-        return nowPlaying.available && nowPlaying.title
-            ? `${String(nowPlaying.artist || "").trim()}|${String(nowPlaying.title || "").trim()}`
-            : ""
+        lyricsSvc.abortRequest()
     }
 
     function handleTrackChanged() {
-        const key = currentLyricsTrackKey()
-        if (key === lyricsTrackKey)
-            return
-        lyricsTrackKey = key
-        abortLyricsRequest()
-        lyricsKey = ""
-        lyrics = []
-        lyricsState = "none"
+        lyricsSvc.handleTrackChanged()
         anchor(nowPlaying.position)
-        if (key !== "" && (popoutShown || lyricsExpanded))
+        extractArtworkAccent()
+        if (nowPlaying.available && (nowPlaying.title || "").trim().length > 0 && (popoutShown || lyricsExpanded))
             fetchLyrics()
     }
 
-    function normalizedMetadata(value): string {
-        return String(value || "").toLowerCase()
-            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-            .replace(/[^a-z0-9]+/g, " ")
-            .replace(/\s+/g, " ").trim()
-    }
-
-    function chooseLyricsResult(results: var): var {
-        if (!Array.isArray(results) || results.length === 0)
-            return null
-        const wantedTitle = normalizedMetadata(nowPlaying.title)
-        const wantedArtist = normalizedMetadata(nowPlaying.artist)
-        const wantedDuration = Number(nowPlaying.duration) || 0
-        let best = null
-        let bestScore = -Infinity
-        for (let i = 0; i < results.length; i++) {
-            const item = results[i]
-            if (!item || (!item.syncedLyrics && !item.plainLyrics))
-                continue
-            const title = normalizedMetadata(item.trackName)
-            const artist = normalizedMetadata(item.artistName)
-            const exactTitle = title === wantedTitle
-            const partialTitle = title && wantedTitle && (title.includes(wantedTitle) || wantedTitle.includes(title))
-            const exactArtist = artist === wantedArtist && wantedArtist !== ""
-            const partialArtist = artist && wantedArtist && (artist.includes(wantedArtist) || wantedArtist.includes(artist))
-            // A nearby title or artist is not enough by itself. Search results can
-            // include covers, live editions, and same-name tracks.
-            if (!exactTitle && !partialTitle)
-                continue
-            if (wantedArtist && artist && !exactArtist && !partialArtist)
-                continue
-            let score = exactTitle ? 100 : 48
-            if (exactArtist) score += 65
-            else if (partialArtist) score += 28
-            if (item.syncedLyrics) score += 35
-            if (wantedDuration > 0 && Number(item.duration) > 0)
-                score -= Math.min(60, Math.abs(Number(item.duration) - wantedDuration) * 1.6)
-            if (score > bestScore) {
-                bestScore = score
-                best = item
-            }
-        }
-        return bestScore >= 42 ? best : null
-    }
-
-    function rememberLyrics(key: string, lines: var, state: string) {
-        const next = Object.assign({}, lyricsCache)
-        next[key] = { lines: lines, state: state, savedAt: Date.now() }
-        const keys = Object.keys(next).sort((a, b) => next[a].savedAt - next[b].savedAt)
-        while (keys.length > 24)
-            delete next[keys.shift()]
-        lyricsCache = next
-    }
-
-    // A retry bypasses a cached empty result and starts a fresh request.
     function retryLyrics() {
-        const key = currentLyricsTrackKey()
-        if (key) {
-            const next = Object.assign({}, lyricsCache)
-            delete next[key]
-            lyricsCache = next
-        }
-        lyricsKey = ""
-        fetchLyrics()
+        lyricsSvc.retry()
     }
 
     function fetchLyrics() {
-        if (!ControlBus.mediaShowLyrics) {
-            abortLyricsRequest()
-            lyricsKey = ""
-            lyrics = []
-            lyricsState = "none"
-            return
-        }
-        const key = currentLyricsTrackKey()
-        if (key === lyricsKey)
-            return
-        abortLyricsRequest()
-        lyricsKey = key
-        lyrics = []
-        if (key === "") {
-            lyricsState = "none"
-            return
-        }
-
-        const cached = lyricsCache[key]
-        if (cached && Date.now() - Number(cached.savedAt || 0) < (cached.state === "ready" ? 7 * 86400000 : 60 * 60 * 1000)) {
-            lyrics = cached.lines || []
-            lyricsState = cached.state === "ready" && lyrics.length > 0 ? "ready" : "none"
-            return
-        }
-        if (!ControlBus.isOnline) {
-            lyricsState = "error"
-            return
-        }
-        lyricsState = "loading"
-        const request = new XMLHttpRequest()
-        activeLyricsRequest = request
-        request.timeout = 12000
-        request.onreadystatechange = () => {
-            if (request.readyState !== XMLHttpRequest.DONE || activeLyricsRequest !== request)
-                return
-            activeLyricsRequest = null
-            if (key !== lyricsKey || key !== currentLyricsTrackKey())
-                return
-            if (request.status === 0 || request.status >= 500) {
-                lyricsState = "error"
-                return
-            }
-            let results = []
-            try {
-                results = request.status === 200 ? JSON.parse(request.responseText) : []
-            } catch (error) {
-                lyricsState = "error"
-                return
-            }
-            const best = chooseLyricsResult(results)
-            let nextLyrics = []
-            if (best?.syncedLyrics)
-                nextLyrics = parseLrc(best.syncedLyrics)
-            else if (best?.plainLyrics)
-                nextLyrics = String(best.plainLyrics).split(/\r?\n/)
-                    .map(line => ({ time: -1, text: line.trim(), marks: [] }))
-                    .filter(line => line.text.length > 0)
-            lyrics = nextLyrics
-            lyricsState = nextLyrics.length > 0 ? "ready" : "none"
-            rememberLyrics(key, nextLyrics, lyricsState)
-        }
-        request.onerror = () => {
-            if (activeLyricsRequest !== request || key !== lyricsKey)
-                return
-            activeLyricsRequest = null
-            lyricsState = "error"
-        }
-        request.ontimeout = () => {
-            if (activeLyricsRequest !== request || key !== lyricsKey)
-                return
-            activeLyricsRequest = null
-            lyricsState = "error"
-        }
-        const artistQuery = nowPlaying.artist
-            ? `&artist_name=${encodeURIComponent(nowPlaying.artist)}` : ""
-        request.open("GET", `https://lrclib.net/api/search?track_name=${encodeURIComponent(nowPlaying.title)}${artistQuery}`)
-        try {
-            request.setRequestHeader("X-User-Agent", "SimplyBar/2.0.0 (https://github.com/byvineet/simplybar)")
-        } catch (error) { }
-        request.send()
+        lyricsSvc.fetch()
     }
 
     function rgbaCss(c, alpha) {
@@ -465,7 +247,6 @@ component CircularArtwork: Item {
     required property url artworkSource
     property real diameter: 24
     property int iconSize: 12
-    property bool accentGlow: false
     property real cornerRadius: diameter / 2
 
     implicitWidth: diameter
@@ -527,7 +308,7 @@ component CircularArtwork: Item {
         color: "#FFFFFF"
         antialiasing: true
         visible: false
-        layer.enabled: true
+        layer.enabled: artworkImage.status === Image.Ready
         layer.smooth: true
     }
 
@@ -635,12 +416,30 @@ component CircularArtwork: Item {
             root.accent = root.fallbackAccent
             return
         }
-        colorSampler.requestPaint()
+        if (sampleSource.status === Image.Ready && colorSampler.available) {
+            colorSampler.requestPaint()
+        } else {
+            accentRetryTimer.restart()
+        }
+    }
+
+    Timer {
+        id: accentRetryTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (!ControlBus.mediaDynamicAccent || !nowPlaying.available || nowPlaying.thumbnail === "")
+                return
+            if (sampleSource.status === Image.Ready && colorSampler.available)
+                colorSampler.requestPaint()
+            else if (sampleSource.status === Image.Loading)
+                accentRetryTimer.restart()
+        }
     }
 
     NowPlaying {
         id: nowPlaying
-        positionInterval: 500
+        positionInterval: root.popoutShown ? 500 : 1500
         onThumbnailChanged: root.extractArtworkAccent()
         onAvailableChanged: {
             root.extractArtworkAccent()
@@ -661,16 +460,26 @@ component CircularArtwork: Item {
         id: colorSampler
         width: 24
         height: 24
-        visible: false
+        visible: true
+        opacity: 0.001
+        enabled: false
+        z: -10
+        renderTarget: Canvas.Image
+        renderStrategy: Canvas.Immediate
+        onAvailableChanged: {
+            if (available && sampleSource.status === Image.Ready)
+                colorSampler.requestPaint()
+        }
 
         Image {
             id: sampleSource
             source: nowPlaying.thumbnail
             sourceSize: Qt.size(24, 24)
-            asynchronous: true
+            asynchronous: false
+            cache: false
             visible: false
             onStatusChanged: {
-                if (status === Image.Ready)
+                if (status === Image.Ready && colorSampler.available)
                     colorSampler.requestPaint()
                 else if (status === Image.Error || status === Image.Null)
                     root.accent = root.fallbackAccent
@@ -731,6 +540,7 @@ component CircularArtwork: Item {
                     return
                 }
             } catch (e) {
+                console.warn("Media: artwork color sample failed:", e)
             }
             root.accent = root.fallbackAccent
         }
@@ -742,11 +552,11 @@ component CircularArtwork: Item {
         source: "auto"
         bands: 5
         stereo: false
-        sensitivity: 74
+        sensitivity: ControlBus.mediaVisualizerSensitivity
         smoothness: 60
         autoGain: true
-        framerate: 30
-        running: root.hasTrack && nowPlaying.playing
+        framerate: 18
+        running: root.hasTrack && nowPlaying.playing && ControlBus.mediaShowVisualizer && ControlBus.mediaVisualizerPreset !== "none"
     }
 
     // Higher-resolution analyser only runs while the media popout is open
@@ -756,18 +566,18 @@ component CircularArtwork: Item {
         source: "auto"
         bands: 36
         stereo: false
-        sensitivity: 74
+        sensitivity: ControlBus.mediaVisualizerSensitivity
         smoothness: 60
         autoGain: true
-        framerate: 45
-        running: root.hasTrack && nowPlaying.playing && root.popoutShown && ControlBus.mediaShowVisualizer
+        framerate: 60
+        running: root.hasTrack && nowPlaying.playing && root.popoutShown && ControlBus.mediaShowVisualizer && ControlBus.mediaVisualizerPreset !== "none"
     }
 
     // The playhead, on the clock of its own, while the island shows
     Timer {
-        interval: 33
+        interval: root.lyricsExpanded ? (root.lyricsSyncMode === "word" ? 33 : 120) : 280
         repeat: true
-        running: root.popoutShown
+        running: root.popoutShown && nowPlaying.playing
         onTriggered: root.playhead = root.estimate()
     }
 
@@ -802,10 +612,21 @@ component CircularArtwork: Item {
         onTriggered: root.volumeHintShown = false
     }
 
+    Rectangle {
+        anchors.fill: parent
+        radius: 12
+        color: "transparent"
+        scale: barMouse.pressed ? 0.97 : 1.0
+
+        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
+    }
+
     MouseArea {
         id: barMouse
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: function(mouse) {
             if (mouse.button === Qt.LeftButton) {
@@ -827,6 +648,8 @@ component CircularArtwork: Item {
         id: barRow
         anchors.centerIn: parent
         spacing: 7
+        scale: barMouse.pressed ? 0.97 : 1.0
+        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
         // Circular artwork with smooth 240ms OutQuad progress ring
         Item {
@@ -882,23 +705,107 @@ component CircularArtwork: Item {
             }
         }
 
-        // The track's name — the widget's width eases out for it on hover.
+        // The track's name — smooth marquee when overflowing and crossfade+slide on track change.
         // While scrolling, the volume level takes its place for a moment
         Item {
+            id: titleViewport
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: root.titleMaxWidth
-            implicitWidth: Math.max(titleLabel.implicitWidth,
-                root.volumeHintShown ? volumeLabel.implicitWidth : 0)
-            implicitHeight: titleLabel.implicitHeight
+            clip: true
+
+            property string targetText: (nowPlaying.title || qsTr("Playing")) + (nowPlaying.artist ? " · " + nowPlaying.artist : "")
+            property string renderedText: targetText
+            property real swapOpacity: 1.0
+            property real swapY: 0.0
+            readonly property bool overflows: !root.volumeHintShown && titleMetrics.implicitWidth > root.titleMaxWidth + 2
+            readonly property int marqueeGap: 28
+            readonly property int marqueeSpan: Math.round(titleMetrics.implicitWidth) + marqueeGap
+
+            implicitWidth: Math.min(root.titleMaxWidth, Math.max(titleMetrics.implicitWidth,
+                root.volumeHintShown ? volumeLabel.implicitWidth : 0))
+            implicitHeight: titleMetrics.implicitHeight
+
+            Behavior on implicitWidth {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
+
+            onTargetTextChanged: {
+                if (renderedText === targetText)
+                    return
+                if (root.volumeHintShown || !root.visible) {
+                    renderedText = targetText
+                    marqueeRow.x = 0
+                    return
+                }
+                trackSwapAnim.restart()
+            }
+
+            SequentialAnimation {
+                id: trackSwapAnim
+                ParallelAnimation {
+                    NumberAnimation { target: titleViewport; property: "swapOpacity"; to: 0.0; duration: 110; easing.type: Easing.InCubic }
+                    NumberAnimation { target: titleViewport; property: "swapY"; to: -5; duration: 110; easing.type: Easing.InCubic }
+                }
+                ScriptAction {
+                    script: {
+                        titleViewport.renderedText = titleViewport.targetText
+                        marqueeRow.x = 0
+                    }
+                }
+                PropertyAction { target: titleViewport; property: "swapY"; value: 5 }
+                ParallelAnimation {
+                    NumberAnimation { target: titleViewport; property: "swapOpacity"; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: titleViewport; property: "swapY"; to: 0; duration: 180; easing.type: Easing.OutCubic }
+                }
+            }
 
             Label {
-                id: titleLabel
+                id: titleMetrics
+                visible: false
+                text: titleViewport.renderedText
+                font: root.bar.theme.bar.font
+            }
+
+            Item {
+                id: marqueeClip
                 anchors.fill: parent
                 visible: !root.volumeHintShown
-                text: (nowPlaying.title || qsTr("Playing")) + (nowPlaying.artist ? " · " + nowPlaying.artist : "")
-                color: root.bar.theme.colors.text
-                font: root.bar.theme.bar.font
-                elide: Text.ElideRight
+                opacity: titleViewport.swapOpacity
+                transform: Translate { y: titleViewport.swapY }
+
+                Row {
+                    id: marqueeRow
+                    spacing: titleViewport.marqueeGap
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Label {
+                        text: titleViewport.renderedText
+                        color: root.bar.theme.colors.text
+                        font: root.bar.theme.bar.font
+                    }
+
+                    Label {
+                        visible: titleViewport.overflows
+                        text: titleViewport.renderedText
+                        color: root.bar.theme.colors.text
+                        font: root.bar.theme.bar.font
+                    }
+
+                    SequentialAnimation on x {
+                        id: marqueeAnim
+                        running: titleViewport.overflows && nowPlaying.playing && !trackSwapAnim.running
+                        loops: Animation.Infinite
+                        onRunningChanged: if (!running) marqueeRow.x = 0
+                        PauseAnimation { duration: 1600 }
+                        NumberAnimation {
+                            from: 0
+                            to: -titleViewport.marqueeSpan
+                            duration: Math.max(2500, Math.round(titleViewport.marqueeSpan * 36))
+                            easing.type: Easing.Linear
+                        }
+                        PropertyAction { target: marqueeRow; property: "x"; value: 0 }
+                    }
+                }
             }
 
             Label {
@@ -973,7 +880,7 @@ component CircularArtwork: Item {
             id: island
 
             implicitWidth: 486 + root.lyricsWidth
-            implicitHeight: 190
+            implicitHeight: 190 + root.lyricsHeight
 
             Component.onCompleted: {
                 root.fetchLyrics()
@@ -981,104 +888,186 @@ component CircularArtwork: Item {
             }
 
             
-Item {
-    id: artworkBackdrop
-    anchors.fill: parent
-    anchors.margins: 1
-    visible: root.hasTrack && nowPlaying.thumbnail !== ""
+// Pure-vector album-accent atmosphere (zero blur shader, zero offscreen FBO)
+            Rectangle {
+                id: artworkBackdrop
+                anchors.fill: parent
+                anchors.margins: 1
+                visible: root.hasTrack && ControlBus.mediaShowDepthColor
+                radius: Math.max(0, root.popoutCornerRadius - 1)
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop {
+                        position: 0.0
+                        color: Qt.alpha(root.accent, root.bar.theme.dark ? 0.26 : 0.17)
+                        Behavior on color { ColorAnimation { duration: 500; easing.type: Easing.InOutCubic } }
+                    }
+                    GradientStop {
+                        position: 0.48
+                        color: Qt.alpha(root.bar.theme.colors.background, root.bar.theme.dark ? 0.08 : 0.05)
+                        Behavior on color { ColorAnimation { duration: 500; easing.type: Easing.InOutCubic } }
+                    }
+                    GradientStop {
+                        position: 1.0
+                        color: Qt.alpha(root.brightAccent, root.bar.theme.dark ? 0.16 : 0.11)
+                        Behavior on color { ColorAnimation { duration: 500; easing.type: Easing.InOutCubic } }
+                    }
+                }
 
-    // Rounded clipping for the entire backdrop
-    layer.enabled: true
-    layer.smooth: true
-    layer.effect: MultiEffect {
-        maskEnabled: true
-        maskSource: artworkBackdropMask
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1
-    }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Qt.alpha(root.brightAccent, root.bar.theme.dark ? 0.08 : 0.12) }
+                        GradientStop { position: 0.65; color: "transparent" }
+                        GradientStop { position: 1.0; color: Qt.alpha("#000000", root.bar.theme.dark ? 0.22 : 0.04) }
+                    }
+                }
+            }
 
-    Image {
-        id: artworkBackdropImage
-        anchors.fill: parent
-        source: nowPlaying.thumbnail
-        sourceSize: Qt.size(640, 280)
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        smooth: true
-
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blur: 0.92
-            blurMax: 64
-            saturation: 0.42
-            brightness: root.bar.theme.dark ? -0.25 : -0.12
-            contrast: 0.08
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        radius: Math.max(0, root.popoutCornerRadius - 1)
-        color: Qt.alpha(
-            root.bar.theme.colors.background,
-            root.bar.theme.dark ? 0.48 : 0.40
-        )
-    }
-
-    Rectangle {
-        id: artworkBackdropMask
-        anchors.fill: parent
-        radius: Math.max(0, root.popoutCornerRadius - 1)
-        color: "white"
-        antialiasing: true
-        visible: false
-    }
-}
-
-            // THE VISUALIZER — horizontal music levels behind the controls
+            // THE VISUALIZER — supports Bars, Mirror, Waves, Dots, and None
             Item {
                 id: visualizer
 
+                readonly property string preset: ControlBus.mediaVisualizerPreset
                 anchors.fill: parent
                 clip: true
-                visible: ControlBus.mediaShowVisualizer
-                opacity: nowPlaying.playing ? 1 : 0.25
+                visible: ControlBus.mediaShowVisualizer && preset !== "none"
+                opacity: nowPlaying.playing ? 1 : 0.22
 
-                Behavior on opacity { NumberAnimation { duration: 300 } }
+                Behavior on opacity {
+                    NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
+                }
 
-                // The bars — the music's levels rising from the island's floor
+                // Preset: Bars / Mirror
                 Repeater {
-                    model: 36
+                    model: (visualizer.preset === "bars" || visualizer.preset === "mirror") ? 36 : 0
 
                     delegate: Rectangle {
-                        id: spectrumBar
-
                         required property int index
+                        readonly property real level: Math.min(1, popupAudioLevels.levels[index] ?? 0)
+                        readonly property bool mirrored: visualizer.preset === "mirror"
 
-                        readonly property real level: popupAudioLevels.levels[index] ?? 0
-
-                        visible: true
                         x: Math.round(index * visualizer.width / 36)
                         width: Math.max(2, Math.floor(visualizer.width / 36) - 3)
-                        height: 2 + level * 110
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 4
-                        radius: 2
-                        color: root.accent
-                        opacity: 0.28
+                        height: mirrored ? Math.max(4, 4 + level * visualizer.height * 0.72) : (2 + level * 110)
+                        y: mirrored ? (visualizer.height - height) / 2 : (visualizer.height - height - 4)
+                        radius: Math.min(2, width / 2)
+                        color: mirrored ? root.brightAccent : root.accent
+                        opacity: mirrored ? 0.22 + level * 0.18 : 0.28
+                    }
+                }
+
+                // Preset: Dots
+                Repeater {
+                    model: visualizer.preset === "dots" ? 28 : 0
+
+                    delegate: Item {
+                        required property int index
+                        readonly property real level: Math.min(1, popupAudioLevels.levels[Math.min(35, Math.floor(index * 36 / 28))] ?? 0)
+                        readonly property int dotCount: Math.max(1, Math.round(level * 9))
+
+                        x: Math.round(index * visualizer.width / 28)
+                        width: Math.max(4, Math.floor(visualizer.width / 28) - 2)
+                        height: visualizer.height
+
+                        Repeater {
+                            model: 9
+                            delegate: Rectangle {
+                                required property int index
+                                readonly property bool lit: index < parent.dotCount
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 4
+                                height: 4
+                                radius: 2
+                                y: visualizer.height - 10 - index * 9
+                                color: index >= 6 ? root.brightAccent : root.accent
+                                opacity: lit ? 0.42 : 0.0
+                            }
+                        }
+                    }
+                }
+
+                // Preset: Waves (lightweight Canvas stroke + soft fill)
+                Canvas {
+                    id: waveCanvas
+                    anchors.fill: parent
+                    visible: visualizer.preset === "waves"
+
+                    Connections {
+                        target: popupAudioLevels
+                        enabled: waveCanvas.visible && root.popoutShown && nowPlaying.playing
+                        function onLevelsChanged() {
+                            waveCanvas.requestPaint()
+                        }
+                    }
+
+                    onVisibleChanged: if (visible) requestPaint()
+                    onWidthChanged: if (visible) requestPaint()
+                    onHeightChanged: if (visible) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        const lv = popupAudioLevels.levels || []
+                        const n = Math.max(2, lv.length || 36)
+                        const baseY = height * 0.78
+                        const amp = height * 0.44
+
+                        const drawWave = (scale, alpha, strokeOnly) => {
+                            ctx.beginPath()
+                            if (!strokeOnly)
+                                ctx.moveTo(0, height)
+                            for (let i = 0; i < n; i++) {
+                                const x = (i / (n - 1)) * width
+                                const v = Math.min(1, lv[i] || 0) * scale
+                                const y = baseY - v * amp
+                                if (i === 0) {
+                                    if (strokeOnly) ctx.moveTo(x, y)
+                                    else ctx.lineTo(x, y)
+                                } else {
+                                    const prevX = ((i - 1) / (n - 1)) * width
+                                    const prevV = Math.min(1, lv[i - 1] || 0) * scale
+                                    const prevY = baseY - prevV * amp
+                                    const midX = (prevX + x) * 0.5
+                                    ctx.quadraticCurveTo(prevX, prevY, midX, (prevY + y) * 0.5)
+                                }
+                            }
+                            if (!strokeOnly) {
+                                ctx.lineTo(width, height)
+                                ctx.closePath()
+                                ctx.fillStyle = root.rgbaCss(root.accent, alpha)
+                                ctx.fill()
+                            } else {
+                                ctx.strokeStyle = root.rgbaCss(root.brightAccent, alpha)
+                                ctx.lineWidth = 2
+                                ctx.stroke()
+                            }
+                        }
+                        drawWave(0.82, 0.16, false)
+                        drawWave(1.0, 0.34, true)
                     }
                 }
 
             }
 
-            // THE CONTENTS — the cover at the left, the track at the
-            // right, the lyrics pane widening the island when it opens ──
-            RowLayout {
+            // THE CONTENTS — switches cleanly between horizontal (side)
+            // and vertical (below) expansion based on mediaLyricsLayout
+            GridLayout {
                 anchors.fill: parent
                 anchors.margins: 18
-                spacing: 18
+                columns: root.lyricsVertical ? 1 : 2
+                columnSpacing: root.lyricsVertical ? 0 : 18
+                rowSpacing: root.lyricsVertical ? 14 : 0
                 visible: root.hasTrack
+
+                RowLayout {
+                    id: playerControlsRow
+                    Layout.fillWidth: root.lyricsVertical
+                    Layout.preferredWidth: root.lyricsVertical ? -1 : 450
+                    Layout.fillHeight: !root.lyricsVertical
+                    Layout.preferredHeight: root.lyricsVertical ? 154 : -1
+                    spacing: 18
 
                 // The expanded cover uses the same antialiased circular mask as the bar thumb.
                 CircularArtwork {
@@ -1094,7 +1083,19 @@ Item {
                     cornerRadius: 16
                     artworkSource: nowPlaying.thumbnail
                     iconSize: 44
-                    accentGlow: true
+                    transformOrigin: Item.Center
+                    scale: nowPlaying.playing ? 1.0 : 0.91
+                    opacity: nowPlaying.playing ? 1.0 : 0.88
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 520
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: [0.22, 1.0, 0.36, 1.0, 1, 1]
+                        }
+                    }
+                    Behavior on opacity {
+                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 ColumnLayout {
@@ -1119,6 +1120,7 @@ Item {
                             font.family: root.bar.theme.popup.font.family
                             font.pixelSize: 17
                             font.weight: Font.DemiBold
+                            font.letterSpacing: -0.25
                         }
                     }
 
@@ -1130,6 +1132,7 @@ Item {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: root.accent
+                        Behavior on color { ColorAnimation { duration: 420; easing.type: Easing.InOutCubic } }
                         font.family: root.bar.theme.popup.font.family
                         font.pixelSize: 13
                         font.weight: Font.Medium
@@ -1248,10 +1251,16 @@ Item {
                                 : playArea.containsMouse
                                     ? Qt.alpha(root.accent, 0.92)
                                     : root.accent
-                            scale: playArea.pressed ? 0.92 : 1
+                            scale: playArea.pressed ? 0.89 : (playArea.containsMouse ? 1.06 : 1.0)
 
-                            Behavior on color { ColorAnimation { duration: 150 } }
-                            Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: playArea.pressed ? 90 : 280
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: playArea.pressed ? [0.4, 0.0, 1.0, 1.0, 1, 1] : [0.22, 1.0, 0.36, 1.0, 1, 1]
+                                }
+                            }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1379,15 +1388,27 @@ Item {
                     }
                 }
 
-                // THE LYRICS — synced word by word, the pane
-                // the island widens sideways to carry at its right end ──
+                }
+
+                // THE LYRICS — original SimplyBar centered glowing style
                 Item {
                     id: lyricsPane
 
-                    Layout.preferredWidth: root.lyricsWidth
-                    Layout.fillHeight: true
-                    visible: root.lyricsWidth > 1
+                    Layout.fillWidth: root.lyricsVertical
+                    Layout.preferredWidth: root.lyricsVertical ? -1 : root.lyricsWidth
+                    Layout.fillHeight: !root.lyricsVertical
+                    Layout.preferredHeight: root.lyricsVertical ? root.lyricsHeight : -1
+                    visible: root.lyricsVertical ? (root.lyricsHeight > 1) : (root.lyricsWidth > 1)
+                    opacity: root.lyricsExpanded ? 1.0 : 0.0
                     clip: true
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: ControlBus.motionFadeDuration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: ControlBus.motionFadeInCurve
+                        }
+                    }
 
                     // The bass, 0 to 1, for the current line's glow
                     readonly property real beat: {
@@ -1397,6 +1418,11 @@ Item {
                         for (let i = 0; i < count; i++)
                             sum += levels[i]
                         return count > 0 ? sum / count : 0
+                    }
+
+                    onVisibleChanged: {
+                        if (visible && root.lyricIndex >= 0)
+                            Qt.callLater(scrollToCurrent)
                     }
 
                     function scrollToCurrent() {
@@ -1420,14 +1446,13 @@ Item {
                         }
                     }
 
-                    // The pane's own card, fixed wide, revealed by the clip as
-                    // the island widens — so the words never reflow mid-grow
                     Item {
                         id: lyricsPage
 
                         x: 0
-                        width: 320
-                        height: parent.height
+                        y: 0
+                        width: root.lyricsVertical ? parent.width : Math.max(parent.width, 350)
+                        height: root.lyricsVertical ? Math.max(parent.height, 248) : parent.height
 
                         Rectangle {
                             anchors.fill: parent
@@ -1441,11 +1466,14 @@ Item {
                         Flickable {
                             id: lyricFlick
 
+                            readonly property bool showCredit: root.lyrics.length > 0 && root.lyricsRequiresCredit && root.lyricsSource.length > 0
                             anchors.fill: parent
-                            anchors.margins: 14
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 14
+                            anchors.bottomMargin: showCredit ? 24 : 14
                             contentWidth: width
                             contentHeight: lyricColumn.height
-                            // Room above the first line and below the last, so either can sit in the middle
                             topMargin: height / 2
                             bottomMargin: height / 2
                             boundsBehavior: Flickable.StopAtBounds
@@ -1456,23 +1484,23 @@ Item {
 
                                 target: lyricFlick
                                 property: "contentY"
-                                duration: 650
+                                duration: Math.round(ControlBus.motionSpatialDuration * 1.8)
                                 easing.type: Easing.BezierSpline
-                                easing.bezierCurve: [0.38, 1.21, 0.22, 1, 1, 1]
+                                easing.bezierCurve: ControlBus.motionSpatialCurve
                             }
 
                             Column {
                                 id: lyricColumn
 
                                 width: lyricFlick.width
-                                spacing: 14
+                                spacing: 18
 
                                 Repeater {
                                     id: lyricRepeater
 
                                     model: root.lyrics
 
-                                    delegate: Text {
+                                    delegate: Item {
                                         id: line
 
                                         required property var modelData
@@ -1481,58 +1509,237 @@ Item {
                                         readonly property bool current: index === root.lyricIndex
                                         readonly property int distance: synced && root.lyricIndex >= 0
                                             ? Math.abs(index - root.lyricIndex) : 0
+                                        readonly property bool past: synced && root.lyricIndex >= 0 && index < root.lyricIndex
+                                        readonly property bool hasWords: Boolean(modelData.words && modelData.words.length > 0)
+                                        readonly property bool showWordFlow: current && hasWords
+                                        readonly property color lineActiveColor: root.brightAccent
+                                        readonly property color linePastColor: Qt.alpha(root.brightAccent, 0.68)
+                                        readonly property color lineUpcomingColor: Qt.alpha(root.bar.theme.colors.textSecondary, 0.46)
+                                        readonly property color wordMutedColor: Qt.alpha(root.bar.theme.colors.textSecondary, 0.32)
 
-                                        // Narrower than the column, so the grown current line still fits
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         width: lyricColumn.width / 1.15
-                                        text: current ? root.karaoke(modelData.text || "♪",
-                                                root.sungChars(index, root.lyricTime), root.accent,
-                                                Qt.alpha(root.bar.theme.colors.text, 0.3))
-                                            : root.escapeHtml(modelData.text || "♪")
-                                        textFormat: Text.RichText
-                                        wrapMode: Text.Wrap
-                                        horizontalAlignment: Text.AlignHCenter
-                                        color: synced && index < root.lyricIndex ? root.bar.theme.colors.textTertiary
-                                            : root.bar.theme.colors.textSecondary
-                                        font.family: root.bar.theme.popup.font.family
-                                        font.pixelSize: 16
-                                        font.weight: current ? Font.Bold : Font.Medium
+                                        implicitHeight: showWordFlow ? activeWordsFlow.implicitHeight : lyricText.implicitHeight
+                                        height: implicitHeight
                                         transformOrigin: Item.Center
-                                        // The current line stands out: bigger and fully lit; the others step back
-                                        scale: current ? 1.15 : distance === 0 ? 1 : 0.9
-                                        opacity: current || distance === 0 ? 1 : Math.max(0.15, 0.6 - (distance - 1) * 0.15)
+                                        scale: current ? 1.10 : (!synced || distance === 0 ? 1.0 : 0.92)
+                                        opacity: current ? 1.0 : (!synced ? 0.85 : (distance === 0 ? 0.85 : Math.max(0.28, 0.62 - (distance - 1) * 0.12)))
 
                                         Behavior on scale {
                                             NumberAnimation {
-                                                duration: 500
+                                                duration: ControlBus.motionSpatialDuration
                                                 easing.type: Easing.BezierSpline
-                                                easing.bezierCurve: [0.38, 1.21, 0.22, 1, 1, 1]
+                                                easing.bezierCurve: ControlBus.motionSpatialCurve
                                             }
                                         }
                                         Behavior on opacity {
-                                            NumberAnimation { duration: 400; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] }
+                                            NumberAnimation {
+                                                duration: Math.round(ControlBus.motionFadeDuration * 1.5)
+                                                easing.type: Easing.BezierSpline
+                                                easing.bezierCurve: ControlBus.motionFadeInCurve
+                                            }
                                         }
 
-                                        // Blur for the lines around, a glow for the current one; far lines are faint
-                                        // enough without either
                                         layer.enabled: synced && distance <= 3
                                         layer.effect: MultiEffect {
                                             blurEnabled: !line.current
-                                            blur: Math.min(1, line.distance * 0.3)
+                                            blur: Math.min(1, line.distance * 0.28)
                                             blurMax: 12
                                             shadowEnabled: line.current
-                                            shadowColor: root.accent
+                                            shadowColor: root.brightAccent
                                             shadowHorizontalOffset: 0
                                             shadowVerticalOffset: 0
-                                            shadowBlur: 0.6
-                                            shadowOpacity: 0.2 + 0.5 * lyricsPane.beat
+                                            shadowBlur: 0.68
+                                            shadowOpacity: 0.22 + 0.46 * lyricsPane.beat
                                         }
 
-                                        TapHandler {
+                                        // Standard line view (inactive lines, line-synced, or plain lyrics)
+                                        Text {
+                                            id: lyricText
+
+                                            visible: !line.showWordFlow
+                                            width: parent.width
+                                            text: line.modelData.text || "♪"
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            horizontalAlignment: Text.AlignHCenter
+                                            color: line.current ? line.lineActiveColor
+                                                : (line.past ? line.linePastColor : line.lineUpcomingColor)
+                                            font.family: root.bar.theme.popup.font.family
+                                            font.pixelSize: 16
+                                            font.weight: line.current ? Font.Bold : Font.Medium
+
+                                            Behavior on color {
+                                                ColorAnimation { duration: 280; easing.type: Easing.OutCubic }
+                                            }
+                                        }
+
+                                        // Measures word widths so wrapped word-synced rows center like Text.AlignHCenter
+                                        TextMetrics {
+                                            id: wordMetrics
+
+                                            font.family: root.bar.theme.popup.font.family
+                                            font.pixelSize: 16
+                                            font.weight: Font.Bold
+                                        }
+
+                                        readonly property var wrappedWordRows: {
+                                            if (!line.showWordFlow)
+                                                return []
+                                            const words = line.modelData.words
+                                            const maxW = Math.max(40, line.width)
+                                            const rows = []
+                                            let cur = []
+                                            let curW = 0
+                                            for (let i = 0; i < words.length; i++) {
+                                                const w = words[i]
+                                                const txt = String(w.text || "").replace(/ /g, "\u00a0")
+                                                wordMetrics.text = txt
+                                                const wW = Math.ceil(wordMetrics.advanceWidth)
+                                                if (cur.length > 0 && curW + wW > maxW) {
+                                                    rows.push(cur)
+                                                    cur = []
+                                                    curW = 0
+                                                }
+                                                cur.push({ text: txt, wordIndex: i })
+                                                curW += wW
+                                            }
+                                            if (cur.length > 0)
+                                                rows.push(cur)
+                                            return rows
+                                        }
+
+                                        // Word-synced line view: centered wrapped rows + sliding album-color wipe + gentle active-word zoom
+                                        Column {
+                                            id: activeWordsFlow
+
+                                            visible: line.showWordFlow
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: parent.width
+                                            spacing: 2
+
+                                            Repeater {
+                                                model: line.wrappedWordRows
+
+                                                delegate: Row {
+                                                    id: wordRow
+
+                                                    required property var modelData
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    spacing: 0
+
+                                                    Repeater {
+                                                        model: wordRow.modelData
+
+                                                        delegate: Item {
+                                                            id: wordItem
+
+                                                            required property var modelData
+
+                                                            readonly property var timing: root.lyricWordTiming(line.index, wordItem.modelData.wordIndex)
+                                                            readonly property real wStart: timing.start
+                                                            readonly property real wEnd: timing.end
+                                                            readonly property real rawProgress: wStart < 0 ? 0
+                                                                : Math.max(0, Math.min(1, (root.lyricTime - wStart) / Math.max(0.04, wEnd - wStart)))
+                                                            readonly property bool isWordActive: wStart >= 0 && root.lyricTime >= wStart && root.lyricTime < wEnd
+                                                            readonly property real zoomPeak: isWordActive ? (1.0 + 0.08 * Math.sin(rawProgress * Math.PI)) : 1.0
+
+                                                            width: wordBase.implicitWidth
+                                                            height: wordBase.implicitHeight
+                                                            transformOrigin: Item.Center
+                                                            scale: zoomPeak
+                                                            z: isWordActive ? 2 : 0
+
+                                                            Behavior on scale {
+                                                                NumberAnimation {
+                                                                    duration: 140
+                                                                    easing.type: Easing.OutCubic
+                                                                }
+                                                            }
+
+                                                            // Muted album-tinted base text (unsung portion)
+                                                            Text {
+                                                                id: wordBase
+
+                                                                text: wordItem.modelData.text
+                                                                textFormat: Text.PlainText
+                                                                color: line.wordMutedColor
+                                                                font.family: root.bar.theme.popup.font.family
+                                                                font.pixelSize: 16
+                                                                font.weight: Font.Bold
+
+                                                                Behavior on color {
+                                                                    ColorAnimation { duration: 320; easing.type: Easing.OutCubic }
+                                                                }
+                                                            }
+
+                                                            // Smooth sliding album-colored fill across actual word glyphs
+                                                            Item {
+                                                                id: wordFillClip
+
+                                                                anchors.top: wordBase.top
+                                                                anchors.bottom: wordBase.bottom
+                                                                anchors.left: wordBase.left
+                                                                width: wordBase.implicitWidth * wordItem.rawProgress
+                                                                clip: true
+
+                                                                Behavior on width {
+                                                                    NumberAnimation {
+                                                                        duration: 45
+                                                                        easing.type: Easing.Linear
+                                                                    }
+                                                                }
+
+                                                                Text {
+                                                                    text: wordBase.text
+                                                                    textFormat: Text.PlainText
+                                                                    color: line.lineActiveColor
+                                                                    font: wordBase.font
+
+                                                                    Behavior on color {
+                                                                        ColorAnimation { duration: 320; easing.type: Easing.OutCubic }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                                                                TapHandler {
                                             enabled: line.synced && nowPlaying.duration > 0
                                             onTapped: nowPlaying.seek(line.modelData.time)
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        // Clickable provider credit — only shown when the active provider requires attribution
+                        Text {
+                            visible: root.lyrics.length > 0 && root.lyricsRequiresCredit && root.lyricsSource.length > 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 7
+                            text: qsTr("Lyrics · %1").arg(root.lyricsSource)
+                            textFormat: Text.PlainText
+                            color: creditMouse.containsMouse
+                                ? root.accent
+                                : Qt.alpha(root.bar.theme.colors.textTertiary, 0.78)
+                            font.family: root.bar.theme.popup.font.family
+                            font.pixelSize: 9
+                            font.weight: Font.Medium
+
+                            MouseArea {
+                                id: creditMouse
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.lyricsSourceUrl.length > 0)
+                                        Qt.openUrlExternally(root.lyricsSourceUrl)
                                 }
                             }
                         }

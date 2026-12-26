@@ -11,7 +11,7 @@ QtObject {
     readonly property DataFolder dataFolder: DataFolder {}
 
     readonly property string projectName: "SimplyBar"
-    readonly property string projectVersion: "2.0.0"
+    readonly property string projectVersion: "4.0.0"
     readonly property int currentConfigVersion: 10
 
     // Cross-bar runtime state
@@ -53,14 +53,27 @@ QtObject {
     property string customAccent: ""         // "" = auto (wallpaper or Windows accent), or "#RRGGBB"
     property real surfaceOpacity: 0.70       // 0.45 .. 0.95
     property int barRadius: 18               // 8 .. 24
+    property int barPadding: 12
+    property int barSpacing: 6
+    property int barRailHeight: 5
+    property bool barShowBorder: true
+    property int popupRadius: 18
+    property int barFontSize: 13
+    property int popupFontSize: 13
+    property int barIconSize: 16
 
     // Media
     property bool mediaEnabled: true
     property bool mediaDynamicAccent: true
+    property bool mediaShowDepthColor: true
     property bool mediaShowVisualizer: true
+    property string mediaVisualizerPreset: "bars"   // "bars" | "mirror" | "waves" | "dots" | "none"
+    property int mediaVisualizerSensitivity: 74
     property bool mediaShowLyrics: true
+    property string mediaLyricsClientId: ""
     // Positive values delay the lyric playhead relative to the track (milliseconds).
     property int mediaLyricsOffsetMs: 350
+    property string mediaLyricsLayout: "horizontal"   // "horizontal" | "vertical"
 
     // Weather
     property bool weatherEnabled: true
@@ -95,29 +108,41 @@ QtObject {
     property bool controlCenterPillEnabled: true
     property bool controlCenterEnabled: true
     property string controlCenterHotkey: "alt+shift+c"
-    property bool simplyEnterEnabled: true
-    property string simplyEnterHotkey: "alt+space"
-    property string simplyEnterSearchEngine: "google"
-    property bool simplyEnterMathEnabled: true
-    property bool simplyEnterCommandsEnabled: true
-    property int simplyEnterWidth: 520
     property string clockHotkey: ""
     property string weatherHotkey: ""
     property string batteryHotkey: ""
     property string wallpapersHotkey: "alt+e"
-    property bool simplyEnterOpen: false
     property bool controlCenterOpenOnHover: true
+    property string controlCenterEdgeScreen: "all"   // "all" | "primary" | "none"
     property bool controlCenterSourceSelector: true
     property string controlCenterDndMode: "priority"
     property bool controlCenterStayOpen: false
     property int controlCenterWidth: 350
     property int controlCenterHeight: 0
+    property bool controlCenterShowUserCard: true
+    property bool controlCenterShowUserAvatar: true
+    property bool controlCenterShowUserName: true
+    property bool controlCenterShowUserEmail: true
+    property var controlCenterQuickTiles: ["nightLight", "theme", "microphone", "dnd", "snip"]
+    property var controlCenterMutedApps: []
+    property int controlCenterMaxNotifs: 25
     property bool notesTodoEnabled: true
     property string notesTodoHotkey: "alt+shift+n"
     property bool notesTodoOpenOnHover: true
+    property string notesTodoEdgeScreen: "all"       // "all" | "primary" | "none"
+
+    // Active Window (optional bar pill)
+    property bool activeWindowEnabled: false
+    property bool activeWindowShowIcon: true
+    property int activeWindowMaxWidth: 200
+
+    // Performance Monitor (left edge, bottom half)
+    property bool performanceEnabled: true
+    property string performanceEdgeScreen: "all"     // "all" | "primary" | "none"
+    property int performanceIntervalMs: 1500
     property bool notesTodoSyncCalendar: true
     property string notesTodoDefaultTab: "remember"
-    property int notesTodoWidth: 360
+    property int notesTodoWidth: 350
     property int notesTodoHeight: 0
     property var syncedTodoEvents: []
     property var clockTimeZones: []
@@ -132,8 +157,10 @@ QtObject {
     property string calendarHolidayCacheCountry: "IN"
     property double calendarHolidayCacheUpdatedMs: 0
     property bool wallpapersEnabled: true
-    property bool wallpapersShowInBar: false
+    property bool wallpapersShowInBar: true
     property string wallpaperFolder: ""      // "" = default %USERPROFILE%/Pictures/Wallpapers
+    property string wallpaperTransition: "random"
+    property int wallpaperTransitionDuration: 800
 
     // Behavior / Hot Corners
     property bool hotCornersEnabled: true
@@ -151,8 +178,8 @@ QtObject {
     // Shared connectivity
     // One source of truth for every widget, so offline states never depend
     // on each widget noticing on its own. OnlineStatus owns the probe.
-    readonly property bool isOnline: OnlineStatus.primary.kind !== "none"
-        && OnlineStatus.primary.connectivity === "internet"
+    readonly property bool isOnline: (OnlineStatus.primary?.kind ?? "none") !== "none"
+        && OnlineStatus.primary?.connectivity === "internet"
     signal onlineStatusChanged()
     onIsOnlineChanged: onlineStatusChanged()
 
@@ -178,8 +205,10 @@ QtObject {
     function registerTheme(targetTheme: var): void {
         if (!targetTheme)
             return
-        for (let i = 0; i < registeredThemes.length; i++) {
-            if (registeredThemes[i] === targetTheme) {
+        for (let i = registeredThemes.length - 1; i >= 0; i--) {
+            if (!registeredThemes[i])
+                registeredThemes.splice(i, 1)
+            else if (registeredThemes[i] === targetTheme) {
                 applyAppearanceToTheme(targetTheme)
                 return
             }
@@ -188,9 +217,28 @@ QtObject {
         applyAppearanceToTheme(targetTheme)
     }
 
+    function unregisterTheme(targetTheme: var): void {
+        if (!targetTheme)
+            return
+        for (let i = registeredThemes.length - 1; i >= 0; i--) {
+            if (!registeredThemes[i] || registeredThemes[i] === targetTheme)
+                registeredThemes.splice(i, 1)
+        }
+    }
+
     function applyAppearanceAll(): void {
-        for (let i = 0; i < registeredThemes.length; i++)
-            applyAppearanceToTheme(registeredThemes[i])
+        for (let i = registeredThemes.length - 1; i >= 0; i--) {
+            const t = registeredThemes[i]
+            if (!t || !t.colors) {
+                registeredThemes.splice(i, 1)
+                continue
+            }
+            try {
+                applyAppearanceToTheme(t)
+            } catch (e) {
+                registeredThemes.splice(i, 1)
+            }
+        }
     }
 
     Component.onCompleted: loadSettings()
@@ -198,6 +246,15 @@ QtObject {
     property Timer saveTimer: Timer {
         interval: 250
         onTriggered: bus.saveSettingsNow()
+    }
+
+
+    function ensureLyricsClientId(): string {
+        if (mediaLyricsClientId.length > 0)
+            return mediaLyricsClientId
+        mediaLyricsClientId = "simplybar-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)
+        scheduleSave()
+        return mediaLyricsClientId
     }
 
     function scheduleSave(): void {
@@ -213,11 +270,24 @@ QtObject {
             customAccent: customAccent,
             surfaceOpacity: surfaceOpacity,
             barRadius: barRadius,
+            barPadding: barPadding,
+            barSpacing: barSpacing,
+            barRailHeight: barRailHeight,
+            barShowBorder: barShowBorder,
+            popupRadius: popupRadius,
+            barFontSize: barFontSize,
+            popupFontSize: popupFontSize,
+            barIconSize: barIconSize,
             mediaEnabled: mediaEnabled,
             mediaDynamicAccent: mediaDynamicAccent,
+            mediaShowDepthColor: mediaShowDepthColor,
             mediaShowVisualizer: mediaShowVisualizer,
+            mediaVisualizerPreset: mediaVisualizerPreset,
+            mediaVisualizerSensitivity: mediaVisualizerSensitivity,
             mediaShowLyrics: mediaShowLyrics,
+            mediaLyricsClientId: mediaLyricsClientId,
             mediaLyricsOffsetMs: mediaLyricsOffsetMs,
+            mediaLyricsLayout: mediaLyricsLayout,
             weatherEnabled: weatherEnabled,
             weatherCity: weatherCity,
             weatherLat: weatherLat,
@@ -252,25 +322,34 @@ QtObject {
             controlCenterPillEnabled: controlCenterPillEnabled,
             controlCenterEnabled: controlCenterEnabled,
             controlCenterHotkey: controlCenterHotkey,
-            simplyEnterEnabled: simplyEnterEnabled,
-            simplyEnterHotkey: simplyEnterHotkey,
-            simplyEnterSearchEngine: simplyEnterSearchEngine,
-            simplyEnterMathEnabled: simplyEnterMathEnabled,
-            simplyEnterCommandsEnabled: simplyEnterCommandsEnabled,
-            simplyEnterWidth: simplyEnterWidth,
             clockHotkey: clockHotkey,
             weatherHotkey: weatherHotkey,
             batteryHotkey: batteryHotkey,
             wallpapersHotkey: wallpapersHotkey,
             controlCenterOpenOnHover: controlCenterOpenOnHover,
+            controlCenterEdgeScreen: controlCenterEdgeScreen,
             controlCenterSourceSelector: controlCenterSourceSelector,
             controlCenterDndMode: controlCenterDndMode,
             controlCenterStayOpen: controlCenterStayOpen,
             controlCenterWidth: controlCenterWidth,
             controlCenterHeight: controlCenterHeight,
+            controlCenterShowUserCard: controlCenterShowUserCard,
+            controlCenterShowUserAvatar: controlCenterShowUserAvatar,
+            controlCenterShowUserName: controlCenterShowUserName,
+            controlCenterShowUserEmail: controlCenterShowUserEmail,
+            controlCenterQuickTiles: controlCenterQuickTiles,
+            controlCenterMutedApps: controlCenterMutedApps,
+            controlCenterMaxNotifs: controlCenterMaxNotifs,
             notesTodoEnabled: notesTodoEnabled,
             notesTodoHotkey: notesTodoHotkey,
             notesTodoOpenOnHover: notesTodoOpenOnHover,
+            notesTodoEdgeScreen: notesTodoEdgeScreen,
+            activeWindowEnabled: activeWindowEnabled,
+            activeWindowShowIcon: activeWindowShowIcon,
+            activeWindowMaxWidth: activeWindowMaxWidth,
+            performanceEnabled: performanceEnabled,
+            performanceEdgeScreen: performanceEdgeScreen,
+            performanceIntervalMs: performanceIntervalMs,
             notesTodoSyncCalendar: notesTodoSyncCalendar,
             notesTodoDefaultTab: notesTodoDefaultTab,
             notesTodoWidth: notesTodoWidth,
@@ -278,6 +357,8 @@ QtObject {
             wallpapersEnabled: wallpapersEnabled,
             wallpapersShowInBar: wallpapersShowInBar,
             wallpaperFolder: wallpaperFolder,
+            wallpaperTransition: wallpaperTransition,
+            wallpaperTransitionDuration: wallpaperTransitionDuration,
             hotCornersEnabled: hotCornersEnabled,
             hotCornersShowOsd: hotCornersShowOsd,
             hotCornersInvertWheel: hotCornersInvertWheel,
@@ -363,12 +444,25 @@ QtObject {
                 surfaceOpacity = Math.max(0.45, Math.min(0.95, parsed.surfaceOpacity))
             if (typeof parsed.barRadius === "number")
                 barRadius = Math.max(8, Math.min(24, Math.round(parsed.barRadius)))
+            if (typeof parsed.barPadding === "number") barPadding = Math.max(4, Math.min(24, Math.round(parsed.barPadding)))
+            if (typeof parsed.barSpacing === "number") barSpacing = Math.max(2, Math.min(16, Math.round(parsed.barSpacing)))
+            if (typeof parsed.barRailHeight === "number") barRailHeight = Math.max(0, Math.min(8, Math.round(parsed.barRailHeight)))
+            if (typeof parsed.barShowBorder === "boolean") barShowBorder = parsed.barShowBorder
+            if (typeof parsed.popupRadius === "number") popupRadius = Math.max(10, Math.min(24, Math.round(parsed.popupRadius)))
+            if (typeof parsed.barFontSize === "number") barFontSize = Math.max(11, Math.min(16, Math.round(parsed.barFontSize)))
+            if (typeof parsed.popupFontSize === "number") popupFontSize = Math.max(11, Math.min(16, Math.round(parsed.popupFontSize)))
+            if (typeof parsed.barIconSize === "number") barIconSize = Math.max(13, Math.min(20, Math.round(parsed.barIconSize)))
 
             if (typeof parsed.mediaEnabled === "boolean") mediaEnabled = parsed.mediaEnabled
             if (typeof parsed.mediaDynamicAccent === "boolean") mediaDynamicAccent = parsed.mediaDynamicAccent
+            if (typeof parsed.mediaShowDepthColor === "boolean") mediaShowDepthColor = parsed.mediaShowDepthColor
             if (typeof parsed.mediaShowVisualizer === "boolean") mediaShowVisualizer = parsed.mediaShowVisualizer
+            if (["bars", "mirror", "waves", "dots", "none"].indexOf(parsed.mediaVisualizerPreset) !== -1) mediaVisualizerPreset = parsed.mediaVisualizerPreset
+            if (typeof parsed.mediaVisualizerSensitivity === "number") mediaVisualizerSensitivity = Math.max(20, Math.min(150, Math.round(parsed.mediaVisualizerSensitivity)))
             if (typeof parsed.mediaShowLyrics === "boolean") mediaShowLyrics = parsed.mediaShowLyrics
+            if (typeof parsed.mediaLyricsClientId === "string") mediaLyricsClientId = parsed.mediaLyricsClientId
             if (typeof parsed.mediaLyricsOffsetMs === "number") mediaLyricsOffsetMs = Math.max(-1000, Math.min(1000, Math.round(parsed.mediaLyricsOffsetMs)))
+            if (parsed.mediaLyricsLayout === "horizontal" || parsed.mediaLyricsLayout === "vertical") mediaLyricsLayout = parsed.mediaLyricsLayout
 
             if (typeof parsed.weatherEnabled === "boolean") weatherEnabled = parsed.weatherEnabled
             if (typeof parsed.weatherCity === "string") weatherCity = parsed.weatherCity
@@ -431,25 +525,45 @@ QtObject {
             if (typeof parsed.controlCenterPillEnabled === "boolean") controlCenterPillEnabled = parsed.controlCenterPillEnabled
             if (typeof parsed.controlCenterEnabled === "boolean") controlCenterEnabled = parsed.controlCenterEnabled
             if (typeof parsed.controlCenterHotkey === "string" && parsed.controlCenterHotkey.trim() !== "") controlCenterHotkey = parsed.controlCenterHotkey.trim().toLowerCase().slice(0, 40)
-            if (typeof parsed.simplyEnterEnabled === "boolean") simplyEnterEnabled = parsed.simplyEnterEnabled
-            if (typeof parsed.simplyEnterHotkey === "string" && parsed.simplyEnterHotkey.trim() !== "") simplyEnterHotkey = parsed.simplyEnterHotkey.trim().toLowerCase().slice(0, 40)
-            if (["google", "duckduckgo", "bing"].includes(parsed.simplyEnterSearchEngine)) simplyEnterSearchEngine = parsed.simplyEnterSearchEngine
-            if (typeof parsed.simplyEnterMathEnabled === "boolean") simplyEnterMathEnabled = parsed.simplyEnterMathEnabled
-            if (typeof parsed.simplyEnterCommandsEnabled === "boolean") simplyEnterCommandsEnabled = parsed.simplyEnterCommandsEnabled
-            if (typeof parsed.simplyEnterWidth === "number") simplyEnterWidth = Math.max(420, Math.min(680, Math.round(parsed.simplyEnterWidth)))
             if (typeof parsed.clockHotkey === "string") clockHotkey = parsed.clockHotkey.trim().toLowerCase().slice(0, 40)
             if (typeof parsed.weatherHotkey === "string") weatherHotkey = parsed.weatherHotkey.trim().toLowerCase().slice(0, 40)
             if (typeof parsed.batteryHotkey === "string") batteryHotkey = parsed.batteryHotkey.trim().toLowerCase().slice(0, 40)
             if (typeof parsed.wallpapersHotkey === "string" && parsed.wallpapersHotkey.trim() !== "") wallpapersHotkey = parsed.wallpapersHotkey.trim().toLowerCase().slice(0, 40)
             if (typeof parsed.controlCenterOpenOnHover === "boolean") controlCenterOpenOnHover = parsed.controlCenterOpenOnHover
+            if (["all", "primary", "none"].indexOf(parsed.controlCenterEdgeScreen) !== -1) controlCenterEdgeScreen = parsed.controlCenterEdgeScreen
             if (typeof parsed.controlCenterSourceSelector === "boolean") controlCenterSourceSelector = parsed.controlCenterSourceSelector
             if (parsed.controlCenterDndMode === "priority" || parsed.controlCenterDndMode === "alarms") controlCenterDndMode = parsed.controlCenterDndMode
             if (typeof parsed.controlCenterStayOpen === "boolean") controlCenterStayOpen = parsed.controlCenterStayOpen
             if (typeof parsed.controlCenterWidth === "number") controlCenterWidth = Math.max(320, Math.min(440, Math.round(parsed.controlCenterWidth)))
             if (typeof parsed.controlCenterHeight === "number") controlCenterHeight = parsed.controlCenterHeight <= 0 ? 0 : Math.max(360, Math.min(1400, Math.round(parsed.controlCenterHeight)))
+            if (typeof parsed.controlCenterShowUserCard === "boolean") controlCenterShowUserCard = parsed.controlCenterShowUserCard
+            if (typeof parsed.controlCenterShowUserAvatar === "boolean") controlCenterShowUserAvatar = parsed.controlCenterShowUserAvatar
+            if (typeof parsed.controlCenterShowUserName === "boolean") controlCenterShowUserName = parsed.controlCenterShowUserName
+            if (typeof parsed.controlCenterShowUserEmail === "boolean") controlCenterShowUserEmail = parsed.controlCenterShowUserEmail
+            if (Array.isArray(parsed.controlCenterQuickTiles)) {
+                const validTiles = ["nightLight", "theme", "microphone", "dnd", "snip"]
+                const cleaned = []
+                for (let i = 0; i < parsed.controlCenterQuickTiles.length; i++) {
+                    const id = String(parsed.controlCenterQuickTiles[i])
+                    if (validTiles.includes(id) && !cleaned.includes(id))
+                        cleaned.push(id)
+                }
+                controlCenterQuickTiles = cleaned
+            }
+            if (Array.isArray(parsed.controlCenterMutedApps))
+                controlCenterMutedApps = parsed.controlCenterMutedApps.map(a => String(a || "").trim().toLowerCase()).filter(a => a.length > 0).slice(0, 100)
+            if (typeof parsed.controlCenterMaxNotifs === "number")
+                controlCenterMaxNotifs = parsed.controlCenterMaxNotifs <= 0 ? 0 : Math.max(5, Math.min(50, Math.round(parsed.controlCenterMaxNotifs)))
             if (typeof parsed.notesTodoEnabled === "boolean") notesTodoEnabled = parsed.notesTodoEnabled
             if (typeof parsed.notesTodoHotkey === "string" && parsed.notesTodoHotkey.trim() !== "") notesTodoHotkey = parsed.notesTodoHotkey.trim().toLowerCase().slice(0, 40)
             if (typeof parsed.notesTodoOpenOnHover === "boolean") notesTodoOpenOnHover = parsed.notesTodoOpenOnHover
+            if (["all", "primary", "none"].indexOf(parsed.notesTodoEdgeScreen) !== -1) notesTodoEdgeScreen = parsed.notesTodoEdgeScreen
+            if (typeof parsed.activeWindowEnabled === "boolean") activeWindowEnabled = parsed.activeWindowEnabled
+            if (typeof parsed.activeWindowShowIcon === "boolean") activeWindowShowIcon = parsed.activeWindowShowIcon
+            if (typeof parsed.activeWindowMaxWidth === "number") activeWindowMaxWidth = Math.max(120, Math.min(340, Math.round(parsed.activeWindowMaxWidth)))
+            if (typeof parsed.performanceEnabled === "boolean") performanceEnabled = parsed.performanceEnabled
+            if (["all", "primary", "none"].indexOf(parsed.performanceEdgeScreen) !== -1) performanceEdgeScreen = parsed.performanceEdgeScreen
+            if (typeof parsed.performanceIntervalMs === "number") performanceIntervalMs = Math.max(800, Math.min(5000, Math.round(parsed.performanceIntervalMs)))
             if (typeof parsed.notesTodoSyncCalendar === "boolean") notesTodoSyncCalendar = parsed.notesTodoSyncCalendar
             if (["remember", "notes", "todo"].includes(parsed.notesTodoDefaultTab)) notesTodoDefaultTab = parsed.notesTodoDefaultTab
             if (typeof parsed.notesTodoWidth === "number") notesTodoWidth = Math.max(320, Math.min(440, Math.round(parsed.notesTodoWidth)))
@@ -457,6 +571,10 @@ QtObject {
             if (typeof parsed.wallpapersEnabled === "boolean") wallpapersEnabled = parsed.wallpapersEnabled
             if (typeof parsed.wallpapersShowInBar === "boolean") wallpapersShowInBar = parsed.wallpapersShowInBar
             if (typeof parsed.wallpaperFolder === "string") wallpaperFolder = parsed.wallpaperFolder
+            if (["random", "circle", "circle_top", "diamond", "split", "sweep", "zoom", "hyperspeed"].includes(parsed.wallpaperTransition))
+                wallpaperTransition = parsed.wallpaperTransition
+            if (typeof parsed.wallpaperTransitionDuration === "number")
+                wallpaperTransitionDuration = Math.max(200, Math.min(2000, Math.round(parsed.wallpaperTransitionDuration)))
 
             if (typeof parsed.hotCornersEnabled === "boolean") hotCornersEnabled = parsed.hotCornersEnabled
             if (typeof parsed.hotCornersShowOsd === "boolean") hotCornersShowOsd = parsed.hotCornersShowOsd
@@ -502,11 +620,23 @@ QtObject {
         customAccent = ""
         surfaceOpacity = 0.70
         barRadius = 18
+        barPadding = 12
+        barSpacing = 6
+        barRailHeight = 5
+        barShowBorder = true
+        popupRadius = 18
+        barFontSize = 13
+        popupFontSize = 13
+        barIconSize = 16
         mediaEnabled = true
         mediaDynamicAccent = true
+        mediaShowDepthColor = true
         mediaShowVisualizer = true
+        mediaVisualizerPreset = "bars"
+        mediaVisualizerSensitivity = 74
         mediaShowLyrics = true
         mediaLyricsOffsetMs = 350
+        mediaLyricsLayout = "horizontal"
         weatherEnabled = true
         weatherCity = ""
         weatherLat = 0
@@ -541,25 +671,34 @@ QtObject {
         controlCenterPillEnabled = true
         controlCenterEnabled = true
         controlCenterHotkey = "alt+shift+c"
-        simplyEnterEnabled = true
-        simplyEnterHotkey = "alt+space"
-        simplyEnterSearchEngine = "google"
-        simplyEnterMathEnabled = true
-        simplyEnterCommandsEnabled = true
-        simplyEnterWidth = 520
         clockHotkey = ""
         weatherHotkey = ""
         batteryHotkey = ""
         wallpapersHotkey = "alt+e"
         controlCenterOpenOnHover = true
+        controlCenterEdgeScreen = "all"
         controlCenterSourceSelector = true
         controlCenterDndMode = "priority"
         controlCenterStayOpen = false
         controlCenterWidth = 350
         controlCenterHeight = 0
+        controlCenterShowUserCard = true
+        controlCenterShowUserAvatar = true
+        controlCenterShowUserName = true
+        controlCenterShowUserEmail = true
+        controlCenterQuickTiles = ["nightLight", "theme", "microphone", "dnd", "snip"]
+        controlCenterMutedApps = []
+        controlCenterMaxNotifs = 25
         notesTodoEnabled = true
         notesTodoHotkey = "alt+shift+n"
         notesTodoOpenOnHover = true
+        notesTodoEdgeScreen = "all"
+        activeWindowEnabled = false
+        activeWindowShowIcon = true
+        activeWindowMaxWidth = 200
+        performanceEnabled = true
+        performanceEdgeScreen = "all"
+        performanceIntervalMs = 1500
         notesTodoSyncCalendar = true
         notesTodoDefaultTab = "remember"
         notesTodoWidth = 360
@@ -584,8 +723,51 @@ QtObject {
     function setSetting(key: string, value: var): void {
         bus[key] = value
         scheduleSave()
-        if (key === "themeMode" || key === "customAccent" || key === "surfaceOpacity")
+        if (key === "themeMode" || key === "customAccent" || key === "surfaceOpacity"
+            || key === "popupRadius" || key === "barFontSize" || key === "popupFontSize" || key === "barIconSize")
             applyAppearanceAll()
+    }
+
+    function toggleQuickTile(tileId: string): void {
+        const arr = (controlCenterQuickTiles || []).slice()
+        const idx = arr.indexOf(tileId)
+        if (idx >= 0)
+            arr.splice(idx, 1)
+        else
+            arr.push(tileId)
+        controlCenterQuickTiles = arr
+        scheduleSave()
+    }
+
+    function moveQuickTile(tileId: string, delta: int): void {
+        const arr = (controlCenterQuickTiles || []).slice()
+        const idx = arr.indexOf(tileId)
+        const next = idx + delta
+        if (idx < 0 || next < 0 || next >= arr.length)
+            return
+        const tmp = arr[idx]
+        arr[idx] = arr[next]
+        arr[next] = tmp
+        controlCenterQuickTiles = arr
+        scheduleSave()
+    }
+
+    function muteNotifApp(appName: string): void {
+        const key = String(appName || "").trim().toLowerCase()
+        if (!key)
+            return
+        const arr = (controlCenterMutedApps || []).slice()
+        if (!arr.includes(key)) {
+            arr.push(key)
+            controlCenterMutedApps = arr
+            scheduleSave()
+        }
+    }
+
+    function unmuteNotifApp(appName: string): void {
+        const key = String(appName || "").trim().toLowerCase()
+        controlCenterMutedApps = (controlCenterMutedApps || []).filter(a => a !== key)
+        scheduleSave()
     }
 
     function setBatteryLowThreshold(value: int): void {
@@ -692,8 +874,19 @@ QtObject {
                 targetTheme.colors.accent = customAccent
                 targetTheme.colors.selected = Qt.alpha(customAccent, isDark ? 0.22 : 0.16)
             }
-            if (targetTheme.popup)
+            if (targetTheme.bar) {
+                targetTheme.bar.font.pixelSize = barFontSize
+                targetTheme.bar.iconFont.pixelSize = barIconSize
+            }
+            if (targetTheme.popup) {
                 targetTheme.popup.background = Qt.alpha(targetTheme.colors.background, surfaceOpacity)
+                targetTheme.popup.radius = popupRadius
+                targetTheme.popup.font.pixelSize = popupFontSize
+            }
+            if (targetTheme.menu) {
+                targetTheme.menu.background = targetTheme.popup.background
+                targetTheme.menu.font.pixelSize = popupFontSize
+            }
             return
         }
 
@@ -727,8 +920,19 @@ QtObject {
         c.controlPressed = isDark ? Qt.alpha("#FFFFFF", 0.055) : Qt.alpha("#F1F5F9", 0.78)
         c.controlBorder = isDark ? Qt.alpha("#FFFFFF", 0.11) : Qt.alpha("#000000", 0.09)
 
-        if (targetTheme.popup)
+        if (targetTheme.bar) {
+            targetTheme.bar.font.pixelSize = barFontSize
+            targetTheme.bar.iconFont.pixelSize = barIconSize
+        }
+        if (targetTheme.popup) {
             targetTheme.popup.background = Qt.alpha(c.background, surfaceOpacity)
+            targetTheme.popup.radius = popupRadius
+            targetTheme.popup.font.pixelSize = popupFontSize
+        }
+        if (targetTheme.menu) {
+            targetTheme.menu.background = targetTheme.popup.background
+            targetTheme.menu.font.pixelSize = popupFontSize
+        }
     }
 
     function applyMatugenToTheme(targetTheme: var, palette: var, forceDark: var): void {
@@ -799,8 +1003,19 @@ QtObject {
         if (errorColor) {
             c.critical = errorColor
         }
-        if (targetTheme.popup)
+        if (targetTheme.bar) {
+            targetTheme.bar.font.pixelSize = barFontSize
+            targetTheme.bar.iconFont.pixelSize = barIconSize
+        }
+        if (targetTheme.popup) {
             targetTheme.popup.background = Qt.alpha(c.background, surfaceOpacity)
+            targetTheme.popup.radius = popupRadius
+            targetTheme.popup.font.pixelSize = popupFontSize
+        }
+        if (targetTheme.menu) {
+            targetTheme.menu.background = targetTheme.popup.background
+            targetTheme.menu.font.pixelSize = popupFontSize
+        }
     }
 
     // Centralized hardware monitor references (owned by ControlCenter Item)
@@ -816,6 +1031,13 @@ QtObject {
         if (sharedSpeakers === null && spk) sharedSpeakers = spk
     }
 
+    function unregisterMonitors(net: var, w: var, bt: var, spk: var): void {
+        if (sharedNetwork === net) sharedNetwork = null
+        if (sharedWifi === w) sharedWifi = null
+        if (sharedBluetooth === bt) sharedBluetooth = null
+        if (sharedSpeakers === spk) sharedSpeakers = null
+    }
+
     property Timer wifiBurstTimer: Timer {
         property int remaining: 0
         interval: 350
@@ -824,7 +1046,7 @@ QtObject {
             if (bus.sharedWifi)
                 bus.sharedWifi.scan()
             remaining--
-            if (remaining <= 0 || (bus.sharedNetwork && bus.sharedNetwork.primary.kind === "wifi"))
+            if (remaining <= 0 || (bus.sharedNetwork?.primary?.kind === "wifi"))
                 stop()
         }
         function startBurst(): void {
@@ -843,7 +1065,7 @@ QtObject {
             if (bus.sharedBluetooth)
                 bus.sharedBluetooth.scan()
             remaining--
-            if (remaining <= 0 || (bus.sharedBluetooth && bus.sharedBluetooth.connected.length > 0))
+            if (remaining <= 0 || ((bus.sharedBluetooth?.connected?.length ?? 0) > 0))
                 stop()
         }
         function startBurst(): void {
@@ -905,17 +1127,85 @@ QtObject {
     signal btRefreshRequested()
     signal toggleNotesTodoRequested(string screen)
     signal openNotesTodoRequested(string screen)
-    signal simplyEnterToggleRequested()
 
     function toggleActiveTimer(): void { timerToggleRequested() }
     function toggle(screen: string): void { toggleRequested(screen) }
     function open(screen: string): void { openRequested(screen) }
     function release(screen: string): void { releaseRequested(screen) }
-    function openOnboarding(): void { openOnboardingRequested() }
+    property var targetScreenRect: null
+
+    function setTargetScreen(scr: var): void {
+        if (!scr)
+            return
+        if (scr.width > 0 && scr.height > 0) {
+            targetScreenRect = {
+                virtualX: scr.virtualX || 0,
+                virtualY: scr.virtualY || 0,
+                width: scr.width,
+                height: scr.height
+            }
+        }
+    }
+
+    function resolveScreenRect(fallbackScreen: var): var {
+        if (targetScreenRect && targetScreenRect.width > 0 && targetScreenRect.height > 0)
+            return targetScreenRect
+        if (fallbackScreen && fallbackScreen.width > 0 && fallbackScreen.height > 0) {
+            return {
+                virtualX: fallbackScreen.virtualX || 0,
+                virtualY: fallbackScreen.virtualY || 0,
+                width: fallbackScreen.width,
+                height: fallbackScreen.height
+            }
+        }
+        return { virtualX: 0, virtualY: 0, width: 1920, height: 1080 }
+    }
+
+    function edgeTriggerActive(mode: string, scr: var): bool {
+        if (mode === "none")
+            return false
+        if (mode === "primary") {
+            const screens = Qt.application.screens
+            const primary = (screens && screens.length > 0) ? screens[0] : null
+            if (!primary || !scr)
+                return true
+            return scr.name === primary.name
+        }
+        return true
+    }
+
+    function openOnboardingOn(scr: var): void { setTargetScreen(scr); openOnboardingRequested() }
     function openSettings(page: string): void { openSettingsRequested(page || "general") }
+    function openSettingsOn(page: string, scr: var): void { setTargetScreen(scr); openSettingsRequested(page || "general") }
     function requestWifiRefresh(): void { wifiBurstTimer.startBurst(); wifiRefreshRequested() }
     function requestBtRefresh(): void { btBurstTimer.startBurst(); btRefreshRequested() }
     function toggleNotesTodo(screen: string): void { toggleNotesTodoRequested(screen || "") }
-    function openNotesTodo(screen: string): void { openNotesTodoRequested(screen || "") }
-    function toggleSimplyEnter(): void { simplyEnterToggleRequested() }
+
+    // Single-instance window host election across multi-monitor bars
+    property var _windowHosts: []
+    property var primaryWindowHost: null
+
+    function registerWindowHost(host: var): void {
+        if (!host)
+            return
+        const next = []
+        for (let i = 0; i < _windowHosts.length; i++) {
+            if (_windowHosts[i])
+                next.push(_windowHosts[i])
+        }
+        if (next.indexOf(host) === -1)
+            next.push(host)
+        _windowHosts = next
+        primaryWindowHost = next.length > 0 ? next[0] : null
+    }
+
+    function unregisterWindowHost(host: var): void {
+        const next = []
+        for (let i = 0; i < _windowHosts.length; i++) {
+            if (_windowHosts[i] && _windowHosts[i] !== host)
+                next.push(_windowHosts[i])
+        }
+        _windowHosts = next
+        primaryWindowHost = next.length > 0 ? next[0] : null
+    }
 }

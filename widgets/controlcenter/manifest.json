@@ -1,8 +1,0 @@
-{
-  "id": "controlcenter",
-  "type": "widget",
-  "title": "Control Center",
-  "description": "Quick access to Wi-Fi, Bluetooth, audio, brightness, focus tools, and notifications.",
-  "version": 1,
-  "released": "2026-12-13"
-}

@@ -7,7 +7,6 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../../layouts"
 import "../bus"
@@ -213,7 +212,6 @@ Item {
         property color popupPressedColor: theme.colors.pressed
         property color popupCardColor: theme.colors.card
         property color popupCardBorderColor: theme.colors.cardBorder
-        property color popupFooterColor: theme.colors.backgroundSecondary
         property color errorColor: theme.colors.critical
         property color successColor: theme.colors.success
         property real popupRadius: Math.max(14, theme.popup.radius)
@@ -328,7 +326,7 @@ Item {
             color: "white"
             antialiasing: true
             visible: false
-            layer.enabled: true
+            layer.enabled: thumbnailImage.status === Image.Ready
         }
     }
 
@@ -391,7 +389,6 @@ Item {
 
         default property alias content: sectionColumn.data
         property string title: ""
-        property alias headerContent: sectionHeaderRow.data
 
         Layout.fillWidth: true
         Layout.leftMargin: 12
@@ -1070,23 +1067,30 @@ Item {
 
     readonly property var notifGroups: {
         const list = notifCenter.notifications || []
+        const muted = ControlBus.controlCenterMutedApps || []
+        const cap = ControlBus.controlCenterMaxNotifs > 0 ? ControlBus.controlCenterMaxNotifs : 9999
         const byApp = {}
         const order = []
-        for (let i = 0; i < list.length; i++) {
+        let shownCount = 0
+        for (let i = 0; i < list.length && shownCount < cap; i++) {
             const n = list[i]
             if (!n)
                 continue
             const appId = n.appId || n.appName || "system"
+            const appName = n.appName || appId
+            if (muted.includes(String(appId).toLowerCase()) || muted.includes(String(appName).toLowerCase()))
+                continue
             if (!byApp[appId]) {
                 byApp[appId] = {
                     appId: appId,
-                    appName: n.appName || appId,
+                    appName: appName,
                     icon: n.icon || n.logo || "",
                     items: []
                 }
                 order.push(byApp[appId])
             }
             byApp[appId].items.push(n)
+            shownCount++
         }
         return order
     }
@@ -1436,8 +1440,10 @@ Item {
 
     // How far down the screen the strip's trigger zone starts
     property int hoverTopMargin: settings.sidebarTopClearance
+    readonly property bool isWindowHost: ControlBus.primaryWindowHost === center
 
     Component.onCompleted: {
+        ControlBus.registerWindowHost(center)
         ControlBus.registerMonitors(network, wifi, bluetooth, speakers)
         PomodoroTimer.attach(center)
         FocusTimers.attach(center)
@@ -1445,8 +1451,14 @@ Item {
         ControlBus.registerTheme(center.theme)
         if (ControlBus.matugenPalette)
             ControlBus.applyAppearanceToTheme(center.theme)
-        if (ControlBus.isFirstLaunch && !ControlBus.onboardingOpen)
-            Qt.callLater(() => { if (onboardingWin) onboardingWin.openWizard() })
+        if (center.isWindowHost && ControlBus.isFirstLaunch && !ControlBus.onboardingOpen)
+            Qt.callLater(() => {
+                if (center.isWindowHost && !ControlBus.onboardingOpen) {
+                    center.onboardingRequested = true
+                    if (onboardingLoader.item)
+                        onboardingLoader.item.openWizard()
+                }
+            })
     }
 
     Connections {
@@ -1474,21 +1486,26 @@ Item {
     }
     Component.onDestruction: {
         drawer.hide()
+        ControlBus.unregisterWindowHost(center)
+        ControlBus.unregisterTheme(center.theme)
+        ControlBus.unregisterMonitors(network, wifi, bluetooth, speakers)
         PomodoroTimer.detach(center)
         FocusTimers.detach(center)
     }
 
     // THE SERVICES
     NetworkConnections { id: network }
+    property bool _lastWifiEnabled: false
+    property bool _lastBtRadioOn: false
+
     WifiNetworks {
         id: wifi
         watching: true
-        onEnabledChanged: {
+        onStateChanged: {
             ControlBus.clearWifiPendingIfMatched(enabled)
-            if (enabled)
+            if (enabled && !center._lastWifiEnabled)
                 ControlBus.wifiBurstTimer.startBurst()
-        }
-        onConnectingChanged: {
+            center._lastWifiEnabled = enabled
             if (!connecting && error === "")
                 center.wifiPasswordSsid = ""
         }
@@ -1496,10 +1513,11 @@ Item {
     BluetoothMonitor {
         id: bluetooth
         watching: true
-        onRadioOnChanged: {
+        onStateChanged: {
             ControlBus.clearBtPendingIfMatched(radioOn)
-            if (radioOn)
+            if (radioOn && !center._lastBtRadioOn)
                 ControlBus.btBurstTimer.startBurst()
+            center._lastBtRadioOn = radioOn
         }
     }
     AudioOutput { id: speakers }
@@ -1545,8 +1563,31 @@ Item {
     }
     BatteryMonitor { id: battery }
     PowerSession { id: session }
+    User { id: userProfile }
     WindowsTheme { id: winTheme }
     NotificationCenter { id: notifCenter }
+    property bool clearingAllNotifs: false
+
+    SequentialAnimation {
+        id: clearAllNotifsAnim
+        PauseAnimation {
+            duration: 190 + Math.min(Math.max(0, center.notifGroups.length - 1), 4) * 35
+        }
+        ScriptAction {
+            script: {
+                if (typeof notifCenter.clearAll === "function") {
+                    notifCenter.clearAll()
+                } else {
+                    const groups = center.notifGroups || []
+                    for (let i = 0; i < groups.length; i++) {
+                        if (groups[i] && groups[i].appId)
+                            notifCenter.clearApp(groups[i].appId)
+                    }
+                }
+                center.clearingAllNotifs = false
+            }
+        }
+    }
 
     // Night light — read and toggled straight in Windows' CloudStore
     // registry, with the Settings page as the fallback
@@ -1682,11 +1723,6 @@ Item {
         onActivated: center.toggleDrawer()
     }
 
-    Hotkey {
-        keys: ControlBus.simplyEnterEnabled ? ControlBus.simplyEnterHotkey.trim() : ""
-        onActivated: simplyEnterWin.togglePalette()
-    }
-
     // The top bar's control-center pill and anything else on another bar reach
     // the panel through the shared ControlBus singleton
     Connections {
@@ -1712,6 +1748,8 @@ Item {
 
         function onShownChanged() {
             ControlBus.ccOpen = drawer.shown
+            if (drawer.shown)
+                ControlBus.setTargetScreen(center.Screen)
             if (drawer.shown) {
                 session.refresh()
                 nightLightReader.run()
@@ -1736,6 +1774,21 @@ Item {
         anchors.right: parent.right
         y: center.hoverTopMargin
         height: Math.max(0, parent.height - center.hoverTopMargin)
+        visible: ControlBus.edgeTriggerActive(ControlBus.controlCenterEdgeScreen, center.Screen)
+
+        // Subtle right-edge peek pill so the 2px trigger is discoverable
+        Rectangle {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: 2
+            height: zoneHover.hovered || drawer.shown ? 56 : 36
+            radius: 1
+            color: (zoneHover.hovered || drawer.shown) ? center.settings.accentColor : center.settings.popupTextColor
+            opacity: (zoneHover.hovered || drawer.shown) ? 0.90 : 0.24
+            Behavior on height { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        }
 
         // Hover opens the panel without taking the keyboard; it stays while the
         // pointer rests on the strip (drawer.keepOpen) or on the panel itself
@@ -1752,32 +1805,56 @@ Item {
         }
     }
 
-    OnboardingWindow {
-        id: onboardingWin
-        theme: center.theme
+    property bool onboardingRequested: false
+    property bool settingsRequested: false
+    property string pendingSettingsPage: ""
+
+    Loader {
+        id: onboardingLoader
+        active: center.isWindowHost && center.onboardingRequested
+        sourceComponent: OnboardingWindow {
+            theme: center.theme
+        }
+        onLoaded: {
+            if (item && !ControlBus.onboardingOpen)
+                item.openWizard()
+        }
     }
 
-    SettingsWindow {
-        id: settingsWin
-        theme: center.theme
-    }
-
-    SimplyEnter {
-        id: simplyEnterWin
-        theme: center.theme
+    Loader {
+        id: settingsLoader
+        active: center.isWindowHost && center.settingsRequested
+        sourceComponent: SettingsWindow {
+            theme: center.theme
+        }
+        onLoaded: {
+            if (item && center.pendingSettingsPage.length > 0) {
+                item.openPage(center.pendingSettingsPage)
+                center.pendingSettingsPage = ""
+            }
+        }
     }
 
     Connections {
         target: ControlBus
         function onOpenOnboardingRequested() {
-            if (!ControlBus.onboardingOpen)
-                onboardingWin.openWizard()
+            if (!center.isWindowHost || ControlBus.onboardingOpen)
+                return
+            if (!center.onboardingRequested)
+                center.onboardingRequested = true
+            else if (onboardingLoader.item)
+                onboardingLoader.item.openWizard()
         }
         function onOpenSettingsRequested(page) {
-            settingsWin.openPage(page)
-        }
-        function onSimplyEnterToggleRequested() {
-            simplyEnterWin.togglePalette()
+            if (!center.isWindowHost)
+                return
+            const targetPage = page || "general"
+            if (!center.settingsRequested) {
+                center.pendingSettingsPage = targetPage
+                center.settingsRequested = true
+            } else if (settingsLoader.item) {
+                settingsLoader.item.openPage(targetPage)
+            }
         }
     }
 
@@ -1857,19 +1934,75 @@ Item {
                             width: mainScroll.width
                             spacing: 9
 
-                            // Minimal top action row: title + Settings + Power
+                            // User profile header + Settings + Power
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 4
-                                Layout.rightMargin: 4
-                                spacing: 6
+                                Layout.leftMargin: 3
+                                Layout.rightMargin: 3
+                                Layout.topMargin: 6
+                                spacing: 9
 
-                                Text {
+                                readonly property bool showUser: ControlBus.controlCenterShowUserCard
+                                    && (ControlBus.controlCenterShowUserAvatar
+                                        || ControlBus.controlCenterShowUserName
+                                        || ControlBus.controlCenterShowUserEmail)
+
+                                Rectangle {
+                                    visible: ControlBus.controlCenterShowUserCard && ControlBus.controlCenterShowUserAvatar
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
+                                    radius: 18
+                                    color: Qt.alpha(center.settings.accentColor, 0.14)
+                                    border.width: 1
+                                    border.color: center.settings.mainBorderColor
+
+                                    CircularThumbnail {
+                                        id: userAvatarThumb
+                                        anchors.fill: parent
+                                        anchors.margins: 1
+                                        source: userProfile.picture || ""
+                                    }
+
+                                    SbGlyph {
+                                        theme: center.theme
+                                        anchors.centerIn: parent
+                                        visible: !userAvatarThumb.ready
+                                        text: "person"
+                                        color: center.settings.accentColor
+                                        font.pixelSize: 18
+                                    }
+                                }
+
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: qsTr("Quick Settings")
-                                    textFormat: Text.PlainText
-                                    color: center.settings.popupTextColor
-                                    font: center.settings.popupCardTitleFont
+                                    visible: parent.showUser && (ControlBus.controlCenterShowUserName || ControlBus.controlCenterShowUserEmail)
+                                    spacing: 1
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: ControlBus.controlCenterShowUserName
+                                        text: userProfile.name || qsTr("User")
+                                        textFormat: Text.PlainText
+                                        color: center.settings.popupTextColor
+                                        font: center.settings.popupCardTitleFont
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: ControlBus.controlCenterShowUserEmail && text !== ""
+                                        text: userProfile.email || userProfile.accountType || ""
+                                        textFormat: Text.PlainText
+                                        color: center.settings.popupSecondaryTextColor
+                                        font.family: center.settings.popupFont.family
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    visible: !parent.showUser || (!ControlBus.controlCenterShowUserName && !ControlBus.controlCenterShowUserEmail)
                                 }
 
                                 IconButton {
@@ -1880,7 +2013,7 @@ Item {
                                     tip: qsTr("Settings")
                                     onClicked: {
                                         drawer.close()
-                                        ControlBus.openSettings("general")
+                                        ControlBus.openSettingsOn("general", center.Screen)
                                     }
                                 }
 
@@ -1907,6 +2040,7 @@ Item {
                                     required property string modelData
                                     required property int index
                                     Layout.fillWidth: true
+                                    visible: sectionDelegate.modelData !== "toggles" || ControlBus.controlCenterQuickTiles.length > 0
                                     spacing: 6
 
                                     // Plain divider between control groups
@@ -1975,7 +2109,12 @@ Item {
                                             boxSize: 26
                                             cornerRadius: 13
                                             tip: qsTr("Clear all notifications")
-                                            onClicked: notifCenter.clearAll()
+                                            onClicked: {
+                                                if (!center.clearingAllNotifs && notifCenter.notifications.length > 0) {
+                                                    center.clearingAllNotifs = true
+                                                    clearAllNotifsAnim.restart()
+                                                }
+                                            }
                                         }
                                     }
 
@@ -2043,12 +2182,12 @@ Item {
 
                             GridLayout {
                                 Layout.fillWidth: true
-                                columns: 5
+                                columns: Math.max(1, Math.min(5, ControlBus.controlCenterQuickTiles.length))
                                 columnSpacing: 10
                                 rowSpacing: 12
 
                                 Repeater {
-                                    model: ["nightLight", "theme", "microphone", "dnd", "snip"]
+                                    model: ControlBus.controlCenterQuickTiles
 
                                     delegate: Column {
                                         id: toggleCell
@@ -2977,11 +3116,46 @@ Item {
                                             id: appGroup
 
                                             required property var modelData
+                                            required property int index
+                                            property bool dismissing: false
+                                            property real dismissProgress: 0.0
+                                            property real clearAllProgress: 0.0
+                                            readonly property real activeProgress: Math.max(dismissProgress, clearAllProgress)
 
                                             Layout.fillWidth: true
-                                            implicitHeight: groupColumn.implicitHeight + 16
+                                            implicitHeight: Math.max(0, (groupColumn.implicitHeight + 16) * (1 - activeProgress))
+                                            clip: true
                                             radius: 18
                                             color: center.settings.controlColor
+                                            opacity: 1 - activeProgress
+                                            transform: Translate { x: appGroup.activeProgress * 36 }
+
+                                            SequentialAnimation {
+                                                id: groupClearAllAnim
+                                                running: center.clearingAllNotifs && !appGroup.dismissing
+                                                PauseAnimation { duration: Math.min(appGroup.index, 4) * 35 }
+                                                NumberAnimation {
+                                                    target: appGroup
+                                                    property: "clearAllProgress"
+                                                    to: 1.0
+                                                    duration: 180
+                                                    easing.type: Easing.OutCubic
+                                                }
+                                            }
+
+                                            SequentialAnimation {
+                                                id: groupDismissAnim
+                                                NumberAnimation {
+                                                    target: appGroup
+                                                    property: "dismissProgress"
+                                                    to: 1.0
+                                                    duration: 180
+                                                    easing.type: Easing.OutCubic
+                                                }
+                                                ScriptAction {
+                                                    script: notifCenter.clearApp(appGroup.modelData.appId)
+                                                }
+                                            }
 
                                             ColumnLayout {
                                                 id: groupColumn
@@ -3018,11 +3192,24 @@ Item {
                                                     }
 
                                                     IconButton {
+                                                        glyph: "notifications_off"
+                                                        iconSize: 12
+                                                        boxSize: 22
+                                                        tip: qsTr("Mute notifications from %1").arg(appGroup.modelData.appName)
+                                                        onClicked: ControlBus.muteNotifApp(appGroup.modelData.appName)
+                                                    }
+
+                                                    IconButton {
                                                         glyph: center.settings.icons.cancel
                                                         iconSize: 11
                                                         boxSize: 22
                                                         tip: qsTr("Dismiss all from %1").arg(appGroup.modelData.appName)
-                                                        onClicked: notifCenter.clearApp(appGroup.modelData.appId)
+                                                        onClicked: {
+                                                            if (!appGroup.dismissing) {
+                                                                appGroup.dismissing = true
+                                                                groupDismissAnim.restart()
+                                                            }
+                                                        }
                                                     }
                                                 }
 
@@ -3033,11 +3220,30 @@ Item {
                                                         id: notifItem
 
                                                         required property var modelData
+                                                        property bool dismissing: false
+                                                        property real dismissProgress: 0.0
 
                                                         Layout.fillWidth: true
-                                                        implicitHeight: notifRow.implicitHeight + 12
+                                                        implicitHeight: Math.max(0, (notifRow.implicitHeight + 12) * (1 - dismissProgress))
+                                                        clip: true
                                                         radius: 10
                                                         color: notifHover.hovered ? center.settings.popupHoverColor : "transparent"
+                                                        opacity: 1 - dismissProgress
+                                                        transform: Translate { x: notifItem.dismissProgress * 28 }
+
+                                                        SequentialAnimation {
+                                                            id: itemDismissAnim
+                                                            NumberAnimation {
+                                                                target: notifItem
+                                                                property: "dismissProgress"
+                                                                to: 1.0
+                                                                duration: 160
+                                                                easing.type: Easing.OutCubic
+                                                            }
+                                                            ScriptAction {
+                                                                script: notifCenter.dismiss(notifItem.modelData.id)
+                                                            }
+                                                        }
 
                                                         Behavior on color {
                                                             ColorAnimation { duration: 150 }
@@ -3059,7 +3265,7 @@ Item {
                                                                 Layout.preferredWidth: 32
                                                                 Layout.preferredHeight: 32
                                                                 Layout.alignment: Qt.AlignTop
-                                                                visible: notifItem.modelData.logo !== undefined && notifItem.modelData.logo !== ""
+                                                                visible: notifLogo.status !== Image.Error && notifItem.modelData.logo !== undefined && notifItem.modelData.logo !== ""
                                                                 source: notifItem.modelData.logo || ""
                                                                 sourceSize: Qt.size(64, 64)
                                                                 fillMode: Image.PreserveAspectFit
@@ -3109,7 +3315,12 @@ Item {
                                                                 iconSize: 11
                                                                 boxSize: 22
                                                                 tip: qsTr("Dismiss")
-                                                                onClicked: notifCenter.dismiss(notifItem.modelData.id)
+                                                                onClicked: {
+                                                                    if (!notifItem.dismissing) {
+                                                                        notifItem.dismissing = true
+                                                                        itemDismissAnim.restart()
+                                                                    }
+                                                                }
                                                             }
                                                         }
 

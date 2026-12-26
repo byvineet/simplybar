@@ -21,10 +21,10 @@ Item {
                 return []
             }
         }
-        property var animations: ["circle", "slide_top", "diamond", "split"]
+        property var transition: ["circle", "circle_top", "diamond", "split", "sweep", "zoom", "hyperspeed", "drops", "dive", "transform"]
         property var runAfter: []
 
-        property bool showInBar: ControlBus.wallpapersShowInBar     // false = hidden on bar, opens via hotkey only
+        property bool showInBar: ControlBus.wallpapersEnabled && ControlBus.wallpapersShowInBar
         property string icon: "wallpaper"
         property int iconSize: theme.bar.iconFont.pixelSize
         property string hotkey: ControlBus.wallpapersHotkey
@@ -118,7 +118,7 @@ Item {
     }
 
     function pickRandomAnimation() {
-        const pool = settings.animations
+        const pool = settings.transition
         if (!pool || pool.length === 0) return ""
         if (pool.length === 1) return pool[0]
         const candidates = pool.filter(a => a !== lastAnimation)
@@ -131,7 +131,11 @@ Item {
         if (!path) return
         if (root.settings.adaptiveAccent)
             root.applyMatugenForWallpaper(path, false)
-        library.animation = pickRandomAnimation()
+        const chosen = ControlBus.wallpaperTransition
+        library.transition = (chosen === "random" || chosen === "")
+            ? pickRandomAnimation()
+            : chosen
+        library.transitionDuration = ControlBus.wallpaperTransitionDuration
         library.setWallpaper(path)
     }
 
@@ -171,7 +175,7 @@ Item {
     // wallpapers appear automatically without slowing down Alt+E.
     Timer {
         id: folderWatchTimer
-        interval: 20000
+        interval: 300000
         repeat: true
         running: ControlBus.wallpapersEnabled && !popup.visible
         onTriggered: library.refresh()
@@ -231,7 +235,6 @@ Item {
     readonly property string matugenCachePath: dataFolder.file("matugen-cache.json")
     readonly property string matugenStatePath: dataFolder.file("matugen-state.txt")
     property string matugenScriptPath: ""
-    property string hiddenRunnerPath: ""
     property var paletteCache: ({})
     property string lastAppliedPaletteJson: ""
     property string lastHandledWallpaper: ""
@@ -296,10 +299,9 @@ Item {
             return
         }
 
-        if (root.hiddenRunnerPath.length > 0 && root.matugenScriptPath.length > 0) {
+        if (root.matugenScriptPath.length > 0) {
             const cmd = [
-                "wscript.exe", "//B", "//Nologo", root.hiddenRunnerPath,
-                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
                 "-File", root.matugenScriptPath, "-WallpaperPath", path, "-Force"
             ]
             if (root.matugenPalettePath) cmd.push("-PaletteFile", root.matugenPalettePath)
@@ -313,7 +315,7 @@ Item {
     function preCacheMissingWallpapers() {
         if (!settings.adaptiveAccent || !accentInitialized)
             return
-        if (root.hiddenRunnerPath.length === 0 || root.matugenScriptPath.length === 0)
+        if (root.matugenScriptPath.length === 0)
             return
         if (matugenPreCacheProc.running)
             return
@@ -339,8 +341,7 @@ Item {
         if (!foldersArg)
             return
         const cmd = [
-            "wscript.exe", "//B", "//Nologo", root.hiddenRunnerPath,
-            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
             "-File", root.matugenScriptPath, "-PreCacheFolder", foldersArg
         ]
         if (root.matugenPalettePath) cmd.push("-PaletteFile", root.matugenPalettePath)
@@ -402,10 +403,8 @@ Item {
         // Initialize Matugen runner
         try {
             root.matugenScriptPath = FileStore.resolve(Qt.resolvedUrl("matugen-theme.ps1"))
-            root.hiddenRunnerPath = FileStore.resolve(Qt.resolvedUrl("run-hidden.vbs"))
             const runnerCmd = [
-                "wscript.exe", "//B", "//Nologo", root.hiddenRunnerPath,
-                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
                 "-File", root.matugenScriptPath
             ]
             if (root.matugenPalettePath) runnerCmd.push("-PaletteFile", root.matugenPalettePath)
@@ -440,23 +439,36 @@ Item {
 
     Item {
         id: barBtn
+        anchors.centerIn: parent
         visible: root.settings.showInBar
-        implicitWidth: barIcon.implicitWidth + 8
-        implicitHeight: root.bar.height
+        implicitWidth: barIcon.implicitWidth + 16
+        implicitHeight: 28
 
-        Label {
-            id: barIcon
-            anchors.centerIn: parent
-            text: root.settings.icon
-            font.family: root.settings.iconFont.family
-            font.weight: root.settings.iconFont.weight
-            font.variableAxes: root.settings.iconFont.variableAxes
-            font.pixelSize: root.settings.iconSize
-            color: root.settings.textColor
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: barMouse.pressed ? root.theme.colors.pressed : (barMouse.containsMouse ? root.theme.colors.hover : "transparent")
+            scale: barMouse.pressed ? 0.96 : 1.0
+
+            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+            Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
+
+            Label {
+                id: barIcon
+                anchors.centerIn: parent
+                text: root.settings.icon
+                font.family: root.settings.iconFont.family
+                font.weight: root.settings.iconFont.weight
+                font.variableAxes: root.settings.iconFont.variableAxes
+                font.pixelSize: root.settings.iconSize
+                color: root.settings.textColor
+            }
         }
 
         MouseArea {
+            id: barMouse
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.togglePopup()
         }
@@ -834,13 +846,6 @@ Item {
                 anchors.leftMargin: 24
                 anchors.rightMargin: 24
                 height: 36
-
-                readonly property var currentItem: {
-                    const list = library.images || []
-                    if (list.length === 0) return null
-                    const idx = root.gridMode ? gridView.currentIndex : root.realIndex(sliceList.currentIndex)
-                    return (idx >= 0 && idx < list.length) ? list[idx] : null
-                }
 
                 Text {
                     anchors.right: parent.right

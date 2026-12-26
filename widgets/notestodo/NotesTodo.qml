@@ -5,10 +5,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
-import Yasb.Common
 import Yasb.Themes
 import "../../layouts"
 import "../bus"
+import "../performance"
 
 // Notes & Todo — Left-Edge Slide-Out Panel
 Item {
@@ -19,7 +19,7 @@ Item {
 
     implicitWidth: bar.width
     implicitHeight: bar.height
-    visible: ControlBus.notesTodoEnabled
+    visible: ControlBus.notesTodoEnabled || ControlBus.performanceEnabled
 
     property int hoverTopMargin: 48
     property int sidebarTopClearance: 48
@@ -48,8 +48,6 @@ Item {
     readonly property color secondaryColor: theme.colors.textSecondary
     readonly property color tertiaryColor: theme.colors.textTertiary
     readonly property color dividerColor: theme.colors.divider
-    readonly property color hoverColor: theme.colors.hover
-    readonly property color pressedColor: theme.colors.pressed
     readonly property color accentColor: theme.colors.accent
     readonly property color onAccentColor: theme.colors.textOnAccent
     readonly property color successColor: theme.colors.success
@@ -163,14 +161,6 @@ Item {
         const diffHr = Math.floor(diffMin / 60)
         if (diffHr < 24) return qsTr("%1h").arg(diffHr)
         return qsTr("%1d").arg(Math.floor(diffHr / 24))
-    }
-
-    function formatHotkeyLabel(keys: string): string {
-        if (!keys) return ""
-        return String(keys).split("+").map(part => {
-            const p = part.trim()
-            return p.length > 0 ? (p[0].toUpperCase() + p.slice(1)) : ""
-        }).filter(Boolean).join("+")
     }
 
     function ensurePinnedForInput(): void {
@@ -321,8 +311,10 @@ Item {
     }
 
     Component.onDestruction: {
+        ControlBus.unregisterTheme(root.theme)
         NotesTodoStore.saveNow()
         drawer.hide()
+        perfDrawer.hide()
     }
 
     Connections {
@@ -364,24 +356,97 @@ Item {
         }
     }
 
-    // Left-edge hover & click trigger strip
+    // Left-edge TOP HALF hover & click trigger strip — Notes & Todo
     Item {
         anchors.left: parent.left
         anchors.right: parent.right
         y: root.hoverTopMargin
-        height: Math.max(0, parent.height - root.hoverTopMargin)
-        visible: ControlBus.notesTodoEnabled
+        height: Math.max(0, Math.floor(parent.height * 0.5) - root.hoverTopMargin)
+        visible: ControlBus.notesTodoEnabled && ControlBus.edgeTriggerActive(ControlBus.notesTodoEdgeScreen, root.Screen)
+
+        // Subtle left-edge peek pill for Notes & Todo
+        Rectangle {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 2
+            height: leftZoneHover.hovered || drawer.shown ? 56 : 36
+            radius: 1
+            color: (leftZoneHover.hovered || drawer.shown) ? root.accentColor : root.theme.colors.text
+            opacity: (leftZoneHover.hovered || drawer.shown) ? 0.90 : 0.24
+            Behavior on height { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        }
 
         HoverHandler {
             id: leftZoneHover
-            onHoveredChanged: if (hovered && ControlBus.notesTodoOpenOnHover) drawer.open(false)
+            onHoveredChanged: {
+                if (hovered && ControlBus.notesTodoOpenOnHover) {
+                    perfDrawer.close()
+                    drawer.open(false)
+                }
+            }
         }
 
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.toggleDrawer()
+            onClicked: {
+                perfDrawer.close()
+                root.toggleDrawer()
+            }
         }
+    }
+
+    // Left-edge BOTTOM HALF hover & click trigger strip — Performance Monitor
+    Item {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        y: Math.floor(parent.height * 0.5)
+        height: Math.max(0, parent.height - Math.floor(parent.height * 0.5))
+        visible: ControlBus.performanceEnabled && ControlBus.edgeTriggerActive(ControlBus.performanceEdgeScreen, root.Screen)
+
+        // Subtle left-edge peek pill for Performance
+        Rectangle {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 2
+            height: perfZoneHover.hovered || perfDrawer.shown ? 56 : 36
+            radius: 1
+            color: (perfZoneHover.hovered || perfDrawer.shown) ? root.accentColor : root.theme.colors.text
+            opacity: (perfZoneHover.hovered || perfDrawer.shown) ? 0.90 : 0.24
+            Behavior on height { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+        }
+
+        HoverHandler {
+            id: perfZoneHover
+            onHoveredChanged: {
+                if (hovered && ControlBus.performanceEnabled) {
+                    drawer.close()
+                    perfDrawer.open(false)
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (!ControlBus.performanceEnabled)
+                    return
+                drawer.close()
+                perfDrawer.toggle()
+            }
+        }
+    }
+
+    // Bottom-half Performance Monitor drawer (native YASB 3 monitors loaded only while open)
+    Performance {
+        id: perfDrawer
+        bar: root.bar
+        keepOpen: perfZoneHover.hovered
     }
 
     // Left-edge spring drawer

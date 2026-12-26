@@ -1,62 +1,52 @@
 # Third-Party Notices
 
-SimplyBar is original work by Vineet and is licensed under the MIT License. See [LICENSE](LICENSE).
-
-Some files contain code adapted from other MIT-licensed projects. SimplyBar also supports optional fonts and tools that are distributed under their own licenses. These components retain their respective licenses and attributions. Nothing in this document changes those terms.
+SimplyBar is licensed under the [MIT License](LICENSE), Copyright (c) 2026 Vineet. Parts of it are adapted from the MIT-licensed projects below, which keep their own copyright.
 
 ## Adapted code
 
-### YASBElestia
+| SimplyBar file | Source | Copyright |
+|---|---|---|
+| `widgets/systray/Systray.qml` | [YASB Reborn](https://github.com/amnweb/yasb), Systray widget | (c) 2024 amnweb |
+| `layouts/bar.qml` (parts) | YASB Reborn bar menu; YASBElestia | (c) 2024 amnweb; (c) 2026 AshbornXS |
+| `layouts/Popout.qml` | [YASBElestia](https://github.com/amnweb/yasb-addons) `layouts/Popout.qml` | (c) 2026 AshbornXS |
+| `layouts/IslandDrawer.qml` | YASBElestia `layouts/FrameDrawer.qml` | (c) 2026 AshbornXS |
+| `widgets/controlcenter/PomodoroTimer.qml` | [amnweb.pomodoro](https://github.com/amnweb/yasb-addons) via YASBElestia | (c) 2026 amnweb; (c) 2026 AshbornXS |
+| `widgets/controlcenter/ControlCenter.qml`, `widgets/statuspill/StatusPill.qml` (parts) | amnweb.controlcenter | (c) 2026 amnweb |
 
-- Source: [YASB Addons](https://github.com/amnweb/yasb-addons), published as the `ashbornxs.yasbelestia` config addon.
-- Original author: AshbornXS.
-- License: MIT License. Copyright © 2026 AshbornXS.
+## MIT License text for the adapted code
 
-The following SimplyBar files contain adapted code from YASBElestia:
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-| SimplyBar file                            | Original file                              |
-| ----------------------------------------- | ------------------------------------------ |
-| `layouts/Popout.qml`                      | `layouts/Popout.qml`                       |
-| `layouts/IslandDrawer.qml`            | `layouts/FrameDrawer.qml`                  |
-| `widgets/controlcenter/PomodoroTimer.qml` | `widgets/FrameUtilities/PomodoroTimer.qml` |
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-The applicable MIT license notice must be retained when redistributing these adapted portions.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
-### amnweb.pomodoro
+## Online services and data
 
-- Source: [YASB Addons](https://github.com/amnweb/yasb-addons), `widgets/amnweb/pomodoro/`.
-- Original author: amnweb.
-- License: MIT License, as stated by the YASB Addons repository and its contribution terms.
+SimplyBar uses these services at runtime. Their own terms apply.
 
-`widgets/controlcenter/PomodoroTimer.qml` descends from the `amnweb.pomodoro` addon through the YASBElestia version. The timer has since been adapted for SimplyBar, including persistent state and SimplyBar's own notification handling.
+- Weather and city search: [Open-Meteo](https://open-meteo.com/), data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free API is for non-commercial use.
+- Lyrics: [Lastwave Lyrics](https://clashgram.org) and [LRCLIB](https://lrclib.net). Lyrics belong to their rights holders and are not included with SimplyBar.
+- Public holidays: Google Calendar holiday feeds, with [OpenWorkdays](https://openworkdays.com/) as a fallback (data may derive from `python-holidays`; CC BY 4.0).
 
-### YASB Reborn
+## Fonts and optional tools
 
-- Source: [YASB Reborn](https://github.com/amnweb/yasb).
-- Role: the host application that runs SimplyBar.
-- SimplyBar does not include or redistribute YASB Reborn's application binaries or source code.
+Nothing below is bundled with SimplyBar.
 
-## Fonts
+- [Google Sans](https://github.com/google/fonts/tree/main/ofl/googlesans): SIL Open Font License 1.1.
+- [Material Symbols Rounded](https://github.com/google/material-design-icons): Apache License 2.0.
+- [Matugen](https://github.com/InioX/matugen): optional, under its own license.
 
-The optional font installer downloads fonts at runtime. Font files are not bundled with SimplyBar.
-
-### Google Sans
-
-- Source: [Google Fonts — Google Sans](https://github.com/google/fonts/tree/main/ofl/googlesans).
-- License: SIL Open Font License 1.1.
-- Copyright: Google Sans Project Authors.
-- Use: interface text.
-
-### Material Symbols Rounded
-
-- Source: [Google Material Design Icons](https://github.com/google/material-design-icons).
-- License: Apache License 2.0.
-- Copyright: Google LLC.
-- Use: interface icons.
-
-## Public-holiday data
-
-Some public-holiday entries may include data from OpenWorkdays and the upstream `python-holidays` dataset.
-
-- License: Creative Commons Attribution 4.0 International (CC BY 4.0).
-- License text: [https://creativecommons.org/licenses/by/4.0/](https://creativecommons.org/licenses/by/4.0/)
+Product and service names belong to their owners. SimplyBar is not affiliated with or endorsed by them.

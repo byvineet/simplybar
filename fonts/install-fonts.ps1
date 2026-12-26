@@ -131,7 +131,7 @@ function Download-FontFile {
 
     $request = [System.Net.HttpWebRequest]::Create($Url)
     $request.Method = 'GET'
-    $request.UserAgent = 'SimplyBar-Font-Installer/2.0.0'
+    $request.UserAgent = 'SimplyBar-Font-Installer/4.0.0'
     $request.AllowAutoRedirect = $true
     $request.Timeout = 60000
     $request.ReadWriteTimeout = 60000

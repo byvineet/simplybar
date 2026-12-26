@@ -1,9 +1,9 @@
+// Adapted from amnweb.pomodoro (MIT, Copyright (c) 2026 amnweb) via YASBElestia (MIT, Copyright (c) 2026 AshbornXS).
 pragma Singleton
 // YASB keeps singletons alive until restart, so timer state survives bar reloads.
 
 import QtCore as Core
 import QtQuick
-import Yasb
 import Yasb.Common
 
 QtObject {

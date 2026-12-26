@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Yasb
-import Yasb.Common
 import "../bus"
 
 Item {
@@ -141,7 +139,9 @@ Item {
                             color: powerTileMouse.containsMouse ? center.settings.controlHoverColor : center.settings.mainCardColor
                             border.width: 1
                             border.color: center.settings.mainBorderColor
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            scale: powerTileMouse.pressed ? 0.97 : 1.0
+                            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
+                            Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
                             ColumnLayout {
                                 anchors.fill: parent

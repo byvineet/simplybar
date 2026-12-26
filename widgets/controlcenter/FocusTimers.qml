@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtCore as Core
 import QtQuick
-import Yasb
 import Yasb.Common
 
 QtObject {
