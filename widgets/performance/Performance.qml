@@ -570,7 +570,7 @@ IslandDrawer {
             anchors.margins: 2
             spacing: 10
 
-            // Segmented pill tab bar + pin/close controls (no title row — matches NotesTodo.qml)
+            // Segmented pill tab bar 
             RowLayout {
                 id: headerCol
                 Layout.fillWidth: true
@@ -671,23 +671,6 @@ IslandDrawer {
                             }
                         }
                     }
-                }
-
-                IconBtn {
-                    glyph: drawer.pinned ? "keep" : "keep_off"
-                    iconColor: drawer.pinned ? drawer.accentColor : drawer.secondaryColor
-                    onClicked: {
-                        drawer.pinned = !drawer.pinned
-                        if (drawer.pinned) {
-                            drawer.requestActivate()
-                            drawer.takeFocus()
-                        }
-                    }
-                }
-
-                IconBtn {
-                    glyph: "close"
-                    onClicked: drawer.close()
                 }
             }
 

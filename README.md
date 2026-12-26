@@ -4,7 +4,7 @@ SimplyBar is a modern, customizable floating desktop bar and quick-utility suite
 
 **Version 4.0.0**
 
-![SimplyBar desktop overview](docs/screenshots/bar-overview.png)
+![SimplyBar desktop with Notes & Todo and Control Center open](docs/screenshots/simplybar-hero.png)
 
 ## Features
 
@@ -34,9 +34,13 @@ SimplyBar is a modern, customizable floating desktop bar and quick-utility suite
 
 ## Screenshots
 
-![Control Center](docs/screenshots/control-center.png)
-![Media player](docs/screenshots/media-player.png)
-![Weather](docs/screenshots/weather-drawer.png)
+![Word-synced lyrics in horizontal and vertical views](docs/screenshots/media-lyrics.png)
+
+![Calendar and weather popups](docs/screenshots/calendar-weather.png)
+
+![Performance Monitor and battery popups](docs/screenshots/performance-battery.png)
+
+![Setup wizard, Settings and wallpaper gallery](docs/screenshots/setup-settings-wallpapers.png)
 
 ## Requirements
 
