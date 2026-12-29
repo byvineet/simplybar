@@ -22,7 +22,7 @@ QtObject {
     property bool online: ControlBus.isOnline
     property string title: ""
     property string artist: ""
-    property real duration: 0
+    property real duration: ControlBus.ms(0)
     property bool available: false
 
     // Normalized output consumed by Media.qml
@@ -49,6 +49,7 @@ QtObject {
     property var cache: ({})
     property bool cacheLoaded: false
     property var activeRequest: null
+    property var expireRequest: null
     property var cooldowns: ({})
 
     readonly property int cacheVersion: 1
@@ -60,6 +61,12 @@ QtObject {
         { id: "lastwave", name: "Lastwave Lyrics", url: "https://clashgram.org", requiresCredit: true },
         { id: "lrclib", name: "LRCLIB", url: "https://lrclib.net", requiresCredit: false }
     ]
+
+    property Timer requestWatchdog: Timer {
+        interval: 8500
+        running: service.activeRequest !== null
+        onTriggered: service.expireRequest()
+    }
 
     property Timer cacheSaveTimer: Timer {
         interval: 400
@@ -828,6 +835,15 @@ QtObject {
                 return
             }
             runStep(key, t, a, d, step + 1, nextBest, nextErr, false)
+        }
+
+        // QML's XMLHttpRequest has no working timeout, so requestWatchdog calls this
+        expireRequest = () => {
+            if (activeRequest !== request)
+                return
+            abortRequest()
+            if (key === currentKey)
+                advance(null, true)
         }
 
         request.onreadystatechange = () => {

@@ -23,10 +23,10 @@ Item {
         property string labelExpanded: ""
         // Button side relative to pinned icons: left or right (top or bottom on a vertical bar).
         property string labelPosition: "left"
-        property int iconSize: theme.bar.iconFont.pixelSize
+        property int iconSize: ControlBus.prefs.trayIconSize || theme.bar.iconFont.pixelSize
         // Modifier used to pin or unpin an icon: ctrl, alt, or shift.
         property string pinModifier: "alt"
-        property int iconsPerRow: 5
+        property int iconsPerRow: ControlBus.prefs.trayPerRow
         // Popup alignment relative to the button: left, right, or center.
         property string popupAlignment: "center"
         // Windows' own battery, volume and network icons
@@ -38,8 +38,6 @@ Item {
         property bool tooltip: true
         // Use the Explorer hook instead of the legacy tray window; the first widget sets this for all bars.
         property bool useHook: true
-        // Bar items have no hover fill; selection and menus provide their own state feedback.
-        property color hoveredColor: "transparent"
         property color textColor: theme.colors.text
         property font font
         font.family: theme.bar.font.family
@@ -252,6 +250,12 @@ Item {
             if (popup.visible)
                 systray.placePopup()
         }
+    }
+
+    SbHotkey {
+        action: "systrayHotkey"
+        keys: ControlBus.systrayEnabled ? ControlBus.systrayHotkey.trim() : ""
+        onActivated: systray.togglePopup()
     }
 
     // Icons that come or go while the popup is open change its size, which moves it away from the button
@@ -469,12 +473,11 @@ Item {
                 }
 
                 Behavior on rotation {
-                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: ControlBus.ms(150); easing.type: Easing.OutCubic }
                 }
             }
 
             HoverHandler {
-                id: toggleHover
 
                 cursorShape: Qt.PointingHandCursor
             }

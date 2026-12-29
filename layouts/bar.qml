@@ -112,12 +112,17 @@ IslandBar {
         if (available.length === 0)
             return
 
-        // Detach every widget first; each panel is then rebuilt in its
-        // original config.yaml order.
+        // Saved order first; widgets it doesn't list keep their config.yaml order after it
+        const order = ControlBus.barWidgetOrder ?? []
+        const rank = row => order.indexOf(row.name) < 0 ? order.length : order.indexOf(row.name)
+        available.forEach((row, i) => row.index = i)
+        available.sort((a, b) => rank(a) - rank(b) || a.index - b.index)
+
+        // Detach every widget first, then rebuild each panel.
         for (let i = 0; i < available.length; i++)
             available[i].loader.parent = null
 
-        // Re-attach each slot in its original config.yaml order.
+        // Re-attach each slot in order.
         for (const slot of slots) {
             const rows = available.filter(row => {
                 const wanted = positions[row.name] !== undefined
@@ -131,6 +136,27 @@ IslandBar {
             }
         }
     }
+
+    // Called by the arrange overlay: put a widget in a section, before another one ("" = end)
+    function moveWidget(name: string, slotName: string, before: string): void {
+        if (name === before)
+            return
+        const names = []
+        for (const slot of slots)
+            for (const child of slot.content.children)
+                if (child.modelData !== undefined && child.modelData.name !== name)
+                    names.push(child.modelData.name)
+        const at = names.indexOf(before)
+        names.splice(at < 0 ? names.length : at, 0, name)
+        const positions = Object.assign({}, ControlBus.barWidgetPositions ?? ({}))
+        positions[name] = slotName === "top" ? "left" : slotName === "bottom" ? "right" : slotName
+        ControlBus.barWidgetOrder = names
+        ControlBus.setSetting("barWidgetPositions", positions)
+        scheduleWidgetPositionApply()
+    }
+
+    SbBarArrange { bar: bar }
+    SbBarGroups { bar: bar }
 
     // Coalesce successive placement changes so live widgets are only
     // reparented once after the last setting update.
@@ -173,10 +199,19 @@ IslandBar {
     Connections {
         target: ControlBus
         function onBarWidgetPositionsChanged(): void { bar.scheduleWidgetPositionApply() }
+        function onBarWidgetOrderChanged(): void { bar.scheduleWidgetPositionApply() }
+        function onArrangeModeChanged(): void { if (ControlBus.arrangeMode) bar.popout.hide() }
         function onSettingsLoadedChanged(): void {
             if (ControlBus.settingsLoaded)
                 bar.scheduleWidgetPositionApply()
         }
+    }
+
+    // Widgets added to config.yaml while running take their saved place too
+    Connections {
+        target: bar.context
+        ignoreUnknownSignals: true
+        function onWidgetsChanged(): void { bar.scheduleWidgetPositionApply() }
     }
 
     HoverHandler {
@@ -186,7 +221,7 @@ IslandBar {
             else
                 bar.popout.hoveredWidget = null
         }
-        onPointChanged: bar.popout.hoveredWidget = hovered ? bar.popoutWidgetAt(point.scenePosition) : null
+        onPointChanged: bar.popout.hoveredWidget = hovered && !ControlBus.arrangeMode ? bar.popoutWidgetAt(point.scenePosition) : null
     }
 
     // Native YASB 3.0 bar contextMenu using PopupWindow and bar.context
@@ -329,6 +364,12 @@ IslandBar {
                 }
 
                 MenuSeparator {}
+
+                ActionItem {
+                    glyph: "drag_indicator"
+                    text: ControlBus.arrangeMode ? qsTr("Done Arranging") : qsTr("Arrange Widgets")
+                    onTriggered: ControlBus.arrangeMode = !ControlBus.arrangeMode
+                }
 
                 ActionItem {
                     glyph: "settings"

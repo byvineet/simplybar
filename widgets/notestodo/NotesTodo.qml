@@ -76,6 +76,13 @@ Item {
     property string editTodoDue: ""
     property bool confirmClearTodos: false
     property string confirmDeleteNoteId: ""
+    property string confirmDeleteTodoId: ""
+
+    Timer {
+        id: confirmDeleteTodoTimer
+        interval: 3000
+        onTriggered: root.confirmDeleteTodoId = ""
+    }
 
     Timer {
         id: confirmClearTimer
@@ -191,6 +198,8 @@ Item {
     function saveDraftNote(): void {
         if (editingNoteId !== "")
             NotesTodoStore.updateNote(editingNoteId, draftNoteTitle, draftNoteBody, draftNoteColor)
+        else if (NotesTodoStore.notesFull)
+            return   // keep the draft open; the limit warning says why
         else
             NotesTodoStore.addNote(draftNoteTitle, draftNoteBody, draftNoteColor)
         noteEditorOpen = false
@@ -201,7 +210,7 @@ Item {
 
     function submitNewTodo(): void {
         const txt = String(newTodoText || "").trim()
-        if (!txt)
+        if (!txt || NotesTodoStore.todosFull)
             return
         NotesTodoStore.addTodo(txt, newTodoPriority, newTodoDue)
         newTodoText = ""
@@ -274,9 +283,9 @@ Item {
         border.color: chip.on ? Qt.alpha(chip.activeColor, 0.45) : root.controlBorderColor
         scale: chipArea.pressed ? 0.95 : 1
 
-        Behavior on color { ColorAnimation { duration: 130 } }
-        Behavior on border.color { ColorAnimation { duration: 130 } }
-        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(130) } }
+        Behavior on border.color { ColorAnimation { duration: ControlBus.ms(130) } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.ms(100); easing.type: Easing.OutCubic } }
 
         Text {
             id: chipText
@@ -284,7 +293,7 @@ Item {
             text: chip.text
             textFormat: Text.PlainText
             font.family: root.theme.popup.font.family
-            font.pixelSize: 11
+            font.pixelSize: ControlBus.fs(11)
             font.weight: chip.on ? Font.DemiBold : Font.Medium
             color: chip.on ? chip.activeColor : root.secondaryColor
         }
@@ -298,9 +307,22 @@ Item {
         }
     }
 
-    Hotkey {
+    SbHotkey {
+        action: "notesTodoHotkey"
         keys: ControlBus.notesTodoEnabled ? ControlBus.notesTodoHotkey.trim() : ""
-        onActivated: root.toggleDrawer()
+        onActivated: {
+            perfDrawer.close()
+            root.toggleDrawer()
+        }
+    }
+
+    SbHotkey {
+        action: "performanceHotkey"
+        keys: ControlBus.performanceEnabled ? ControlBus.performanceHotkey.trim() : ""
+        onActivated: {
+            drawer.close()
+            perfDrawer.toggle()
+        }
     }
 
     Component.onCompleted: {
@@ -330,14 +352,6 @@ Item {
             if (!ControlBus.notesTodoEnabled && drawer.shown)
                 drawer.close()
         }
-        function onToggleNotesTodoRequested(screenName: string): void {
-            if (screenName === "" || screenName === root.Screen.name)
-                root.toggleDrawer()
-        }
-        function onOpenNotesTodoRequested(screenName: string): void {
-            if (screenName === "" || screenName === root.Screen.name)
-                drawer.open(true)
-        }
     }
 
     Connections {
@@ -366,6 +380,7 @@ Item {
 
         // Subtle left-edge peek pill for Notes & Todo
         Rectangle {
+            visible: ControlBus.prefs.edgeHandles
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             width: 2
@@ -408,6 +423,7 @@ Item {
 
         // Subtle left-edge peek pill for Performance
         Rectangle {
+            visible: ControlBus.prefs.edgeHandles
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             width: 2
@@ -514,7 +530,7 @@ Item {
                             height: parent.height - 6
                             width: (parent.width - 6) / 2
                             x: NotesTodoStore.activeTab === "notes" ? 3 : 3 + width
-                            radius: 11
+                            radius: 12
                             color: root.accentColor
 
                             Behavior on x {
@@ -536,19 +552,19 @@ Item {
                                     Glyph {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "sticky_note_2"
-                                        font.pixelSize: 15
+                                        font.pixelSize: 14
                                         color: NotesTodoStore.activeTab === "notes" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                        Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: qsTr("Notes · %1").arg((NotesTodoStore.notes || []).length)
                                         textFormat: Text.PlainText
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 12
+                                        font.pixelSize: ControlBus.fs(12)
                                         font.weight: Font.DemiBold
                                         color: NotesTodoStore.activeTab === "notes" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                        Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                     }
                                 }
 
@@ -572,19 +588,19 @@ Item {
                                     Glyph {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "check_circle"
-                                        font.pixelSize: 15
+                                        font.pixelSize: 14
                                         color: NotesTodoStore.activeTab === "todo" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                        Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: qsTr("Todo · %1").arg(root.activeTodoCount)
+                                        text: qsTr("Todo · %1 left").arg(root.activeTodoCount)
                                         textFormat: Text.PlainText
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 12
+                                        font.pixelSize: ControlBus.fs(12)
                                         font.weight: Font.DemiBold
                                         color: NotesTodoStore.activeTab === "todo" ? root.onAccentColor : root.secondaryColor
-                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                        Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                     }
                                 }
 
@@ -599,20 +615,26 @@ Item {
                             }
                         }
                     }
+                }
 
-                    IconBtn {
-                        Layout.alignment: Qt.AlignVCenter
-                        boxSize: 28
-                        iconSize: 16
-                        cornerRadius: 10
-                        glyph: "settings"
-                        iconColor: root.secondaryColor
-                        tip: qsTr("Notes & Todo settings")
-                        onClicked: {
-                            drawer.close()
-                            ControlBus.openSettings("widgets")
-                        }
-                    }
+                // Shown from 90% of the limit of the open tab
+                Text {
+                    readonly property bool onNotes: NotesTodoStore.activeTab === "notes"
+                    readonly property int used: ((onNotes ? NotesTodoStore.notes : NotesTodoStore.todos) || []).length
+                    readonly property int limit: onNotes ? NotesTodoStore.maxNotes : NotesTodoStore.maxTodos
+
+                    Layout.fillWidth: true
+                    visible: used >= limit * 0.9
+                    text: used >= limit
+                        ? (onNotes ? qsTr("Note limit reached (%1). Delete notes to add more.")
+                                   : qsTr("Task limit reached (%1). Delete or clear done tasks to add more.")).arg(limit)
+                        : (onNotes ? qsTr("Almost full: %1 of %2 notes used.")
+                                   : qsTr("Almost full: %1 of %2 tasks used.")).arg(used).arg(limit)
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: used >= limit ? root.theme.colors.critical : root.theme.colors.warning
+                    font.family: root.theme.popup.font.family
+                    font.pixelSize: ControlBus.fs(11)
                 }
 
                 // ANIMATED PAGE HOST
@@ -626,7 +648,6 @@ Item {
                     // PAGE 1: NOTES (with Markdown support)
                     // ══════════════════════════════════════════════════
                     Item {
-                        id: notesPage
                         width: pageHost.width
                         height: pageHost.height
                         visible: opacity > 0.01
@@ -648,7 +669,7 @@ Item {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     height: 34
-                                    radius: 11
+                                    radius: 12
                                     color: root.controlColor
                                     border.width: 1
                                     border.color: noteSearchInput.activeFocus ? root.accentColor : root.controlBorderColor
@@ -661,7 +682,7 @@ Item {
 
                                         Glyph {
                                             text: "search"
-                                            font.pixelSize: 15
+                                            font.pixelSize: 14
                                             color: root.tertiaryColor
                                         }
 
@@ -671,7 +692,7 @@ Item {
                                             text: root.noteSearch
                                             color: root.textColor
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 12
+                                            font.pixelSize: ControlBus.fs(12)
                                             clip: true
                                             selectByMouse: true
                                             onActiveFocusChanged: if (activeFocus) root.ensurePinnedForInput()
@@ -704,10 +725,10 @@ Item {
                                 Rectangle {
                                     implicitWidth: newNoteRow.implicitWidth + 20
                                     height: 34
-                                    radius: 11
+                                    radius: 12
                                     color: newNoteMouse.pressed ? Qt.darker(root.accentColor, 1.12) : root.accentColor
                                     scale: newNoteMouse.pressed ? 0.96 : 1
-                                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { NumberAnimation { duration: ControlBus.ms(100); easing.type: Easing.OutCubic } }
 
                                     Row {
                                         id: newNoteRow
@@ -724,7 +745,7 @@ Item {
                                             text: qsTr("New")
                                             textFormat: Text.PlainText
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 12
+                                            font.pixelSize: ControlBus.fs(12)
                                             font.weight: Font.DemiBold
                                             color: root.onAccentColor
                                         }
@@ -749,7 +770,6 @@ Item {
                                 Behavior on height { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
 
                                 Rectangle {
-                                    id: noteEditorCard
                                     width: parent.width
                                     height: noteEditorCol.implicitHeight + 20
                                     radius: 14
@@ -757,7 +777,7 @@ Item {
                                     border.width: 1
                                     border.color: Qt.alpha(root.accentColor, 0.55)
                                     opacity: root.noteEditorOpen ? 1 : 0
-                                    Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                                    Behavior on opacity { NumberAnimation { duration: ControlBus.ms(170); easing.type: Easing.OutCubic } }
 
                                     ColumnLayout {
                                         id: noteEditorCol
@@ -771,7 +791,7 @@ Item {
                                             text: root.draftNoteTitle
                                             color: root.textColor
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 13
+                                            font.pixelSize: ControlBus.fs(13)
                                             font.weight: Font.DemiBold
                                             selectByMouse: true
                                             onActiveFocusChanged: if (activeFocus) root.ensurePinnedForInput()
@@ -807,7 +827,7 @@ Item {
                                                 text: root.draftNoteBody
                                                 color: root.secondaryColor
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 12
+                                                font.pixelSize: ControlBus.fs(12)
                                                 wrapMode: TextEdit.Wrap
                                                 selectByMouse: true
                                                 onActiveFocusChanged: if (activeFocus) root.ensurePinnedForInput()
@@ -840,7 +860,7 @@ Item {
                                                     border.width: root.draftNoteColor === modelData ? 2 : 0
                                                     border.color: root.textColor
                                                     scale: root.draftNoteColor === modelData ? 1.15 : 1.0
-                                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                                    Behavior on scale { NumberAnimation { duration: ControlBus.ms(100) } }
 
                                                     MouseArea {
                                                         anchors.fill: parent
@@ -883,14 +903,14 @@ Item {
                                 model: root.filteredNotes
 
                                 add: Transition {
-                                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 }
-                                    NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: 180; easing.type: Easing.OutCubic }
+                                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: ControlBus.ms(180) }
+                                    NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
                                 }
                                 remove: Transition {
-                                    NumberAnimation { property: "opacity"; to: 0; duration: 140 }
+                                    NumberAnimation { property: "opacity"; to: 0; duration: ControlBus.ms(140) }
                                 }
                                 displaced: Transition {
-                                    NumberAnimation { properties: "x,y"; duration: 180; easing.type: Easing.OutCubic }
+                                    NumberAnimation { properties: "x,y"; duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
                                 }
 
                                 ScrollBar.vertical: ScrollBar { id: notesScrollBar; policy: ScrollBar.AsNeeded }
@@ -905,7 +925,7 @@ Item {
                                     border.width: 1
                                     border.color: modelData.pinned ? Qt.alpha(root.accentColor, 0.42) : root.cardBorderColor
 
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                    Behavior on color { ColorAnimation { duration: ControlBus.ms(120) } }
 
                                     MouseArea {
                                         id: noteCardMouse
@@ -950,7 +970,7 @@ Item {
                                                 elide: Text.ElideRight
                                                 color: root.textColor
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 13
+                                                font.pixelSize: ControlBus.fs(13)
                                                 font.weight: Font.DemiBold
                                             }
 
@@ -959,7 +979,7 @@ Item {
                                                 textFormat: Text.PlainText
                                                 color: root.tertiaryColor
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 10
+                                                font.pixelSize: ControlBus.fs(10)
                                             }
 
                                             IconBtn {
@@ -1021,7 +1041,7 @@ Item {
                                             linkColor: root.accentColor
                                             color: root.secondaryColor
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 12
+                                            font.pixelSize: ControlBus.fs(12)
                                             onLinkActivated: url => Qt.openUrlExternally(url)
                                         }
                                     }
@@ -1043,7 +1063,7 @@ Item {
                                     Glyph {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         text: "sticky_note_2"
-                                        font.pixelSize: 34
+                                        font.pixelSize: 24
                                         color: root.tertiaryColor
                                     }
                                     Text {
@@ -1053,7 +1073,7 @@ Item {
                                         textFormat: Text.PlainText
                                         color: root.textColor
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 13
+                                        font.pixelSize: ControlBus.fs(13)
                                         font.weight: Font.DemiBold
                                     }
                                     Text {
@@ -1066,7 +1086,7 @@ Item {
                                         textFormat: Text.PlainText
                                         color: root.secondaryColor
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                     }
                                 }
                             }
@@ -1074,10 +1094,9 @@ Item {
                     }
 
                     // ══════════════════════════════════════════════════
-                    // PAGE 2: TODO (Calm, progressive-disclosure composer)
+                    // PAGE 2: TODO
                     // ══════════════════════════════════════════════════
                     Item {
-                        id: todoPage
                         width: pageHost.width
                         height: pageHost.height
                         visible: opacity > 0.01
@@ -1100,7 +1119,7 @@ Item {
                                 border.width: 1
                                 border.color: (newTodoInput.activeFocus || root.composerExpanded)
                                     ? root.accentColor : root.cardBorderColor
-                                Behavior on border.color { ColorAnimation { duration: 150 } }
+                                Behavior on border.color { ColorAnimation { duration: ControlBus.ms(150) } }
 
                                 ColumnLayout {
                                     id: addTodoCol
@@ -1125,7 +1144,7 @@ Item {
                                             text: root.newTodoText
                                             color: root.textColor
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 12
+                                            font.pixelSize: ControlBus.fs(12)
                                             selectByMouse: true
                                             onActiveFocusChanged: {
                                                 if (activeFocus) {
@@ -1161,7 +1180,7 @@ Item {
                                             visible: root.newTodoText.trim().length > 0
                                             implicitWidth: 46
                                             height: 26
-                                            radius: 9
+                                            radius: 8
                                             color: root.accentColor
 
                                             Text {
@@ -1169,7 +1188,7 @@ Item {
                                                 text: qsTr("Add")
                                                 textFormat: Text.PlainText
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 11
+                                                font.pixelSize: ControlBus.fs(11)
                                                 font.weight: Font.DemiBold
                                                 color: root.onAccentColor
                                             }
@@ -1196,7 +1215,7 @@ Item {
                                             y: 8
                                             spacing: 6
                                             opacity: root.composerExpanded ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                            Behavior on opacity { NumberAnimation { duration: ControlBus.ms(150); easing.type: Easing.OutCubic } }
 
                                             RowLayout {
                                                 Layout.fillWidth: true
@@ -1291,7 +1310,7 @@ Item {
                                                             text: root.newTodoDue
                                                             color: root.textColor
                                                             font.family: root.theme.popup.font.family
-                                                            font.pixelSize: 11
+                                                            font.pixelSize: ControlBus.fs(11)
                                                             selectByMouse: true
                                                             onActiveFocusChanged: if (activeFocus) root.ensurePinnedForInput()
                                                             onTextEdited: root.newTodoDue = text.trim()
@@ -1347,11 +1366,11 @@ Item {
 
                                 Text {
                                     visible: root.totalTodoCount > 0
-                                    text: qsTr("%1/%2").arg(root.completedTodoCount).arg(root.totalTodoCount)
+                                    text: qsTr("%1 of %2 done").arg(root.completedTodoCount).arg(root.totalTodoCount)
                                     textFormat: Text.PlainText
                                     color: root.tertiaryColor
                                     font.family: root.theme.popup.font.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     font.weight: Font.DemiBold
                                 }
 
@@ -1390,7 +1409,7 @@ Item {
                                         ? Math.round(parent.width * (root.completedTodoCount / root.totalTodoCount))
                                         : 0
                                     color: root.accentColor
-                                    Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                    Behavior on width { NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic } }
                                 }
                             }
 
@@ -1399,7 +1418,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: ControlBus.notesTodoSyncCalendar && root.upcomingCalendarEvents.length > 0
                                 implicitHeight: calStripCol.implicitHeight + 10
-                                radius: 11
+                                radius: 12
                                 color: root.cardColor
                                 border.width: 1
                                 border.color: root.cardBorderColor
@@ -1426,7 +1445,7 @@ Item {
                                             textFormat: Text.PlainText
                                             color: root.secondaryColor
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 11
+                                            font.pixelSize: ControlBus.fs(11)
                                             font.weight: Font.DemiBold
                                         }
                                         IconBtn {
@@ -1451,7 +1470,7 @@ Item {
                                                 textFormat: Text.PlainText
                                                 color: root.accentColor
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 10
+                                                font.pixelSize: ControlBus.fs(10)
                                                 font.weight: Font.DemiBold
                                             }
                                             Text {
@@ -1461,10 +1480,12 @@ Item {
                                                 elide: Text.ElideRight
                                                 color: root.textColor
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 11
+                                                font.pixelSize: ControlBus.fs(11)
                                             }
                                             SmallChip {
                                                 text: qsTr("+ Task")
+                                                enabled: !NotesTodoStore.todosFull
+                                                opacity: enabled ? 1 : 0.4
                                                 onClicked: NotesTodoStore.addTodo(modelData.title, "medium", modelData.date)
                                             }
                                         }
@@ -1485,14 +1506,14 @@ Item {
                                 model: root.filteredTodos
 
                                 add: Transition {
-                                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 }
-                                    NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: 160; easing.type: Easing.OutCubic }
+                                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: ControlBus.ms(160) }
+                                    NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: ControlBus.ms(160); easing.type: Easing.OutCubic }
                                 }
                                 remove: Transition {
-                                    NumberAnimation { property: "opacity"; to: 0; duration: 140 }
+                                    NumberAnimation { property: "opacity"; to: 0; duration: ControlBus.ms(140) }
                                 }
                                 displaced: Transition {
-                                    NumberAnimation { properties: "x,y"; duration: 180; easing.type: Easing.OutCubic }
+                                    NumberAnimation { properties: "x,y"; duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
                                 }
 
                                 ScrollBar.vertical: ScrollBar { id: todoScrollBar; policy: ScrollBar.AsNeeded }
@@ -1511,8 +1532,8 @@ Item {
                                     border.color: isEditing ? root.accentColor : root.cardBorderColor
                                     opacity: modelData.completed && !isEditing ? 0.72 : 1.0
 
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                                    Behavior on color { ColorAnimation { duration: ControlBus.ms(120) } }
+                                    Behavior on opacity { NumberAnimation { duration: ControlBus.ms(150) } }
 
                                     MouseArea {
                                         id: todoRowMouse
@@ -1540,8 +1561,8 @@ Item {
                                             border.color: todoRow.modelData.completed ? root.accentColor : root.priorityColor(todoRow.modelData.priority)
                                             scale: checkArea.pressed ? 0.85 : 1.0
 
-                                            Behavior on color { ColorAnimation { duration: 140 } }
-                                            Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: ControlBus.ms(140) } }
+                                            Behavior on scale { NumberAnimation { duration: ControlBus.ms(100); easing.type: Easing.OutCubic } }
 
                                             Glyph {
                                                 anchors.centerIn: parent
@@ -1570,7 +1591,7 @@ Item {
                                                 wrapMode: Text.Wrap
                                                 color: todoRow.modelData.completed ? root.tertiaryColor : root.textColor
                                                 font.family: root.theme.popup.font.family
-                                                font.pixelSize: 12
+                                                font.pixelSize: ControlBus.fs(12)
                                                 font.strikeout: todoRow.modelData.completed
                                             }
 
@@ -1590,7 +1611,7 @@ Item {
                                                         textFormat: Text.PlainText
                                                         color: root.priorityColor(todoRow.modelData.priority)
                                                         font.family: root.theme.popup.font.family
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ControlBus.fs(10)
                                                         font.weight: Font.DemiBold
                                                     }
                                                 }
@@ -1612,7 +1633,7 @@ Item {
                                                         textFormat: Text.PlainText
                                                         color: todoRow.overdue ? root.criticalColor : root.secondaryColor
                                                         font.family: root.theme.popup.font.family
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ControlBus.fs(10)
                                                         font.weight: todoRow.overdue ? Font.DemiBold : Font.Normal
                                                     }
                                                 }
@@ -1629,13 +1650,24 @@ Item {
                                         }
 
                                         IconBtn {
+                                            readonly property bool confirming: root.confirmDeleteTodoId === todoRow.modelData.id
                                             Layout.alignment: Qt.AlignTop
-                                            glyph: "delete"
+                                            glyph: confirming ? "check" : "delete"
                                             iconSize: 13
                                             boxSize: 22
                                             iconColor: root.criticalColor
-                                            tip: qsTr("Delete")
-                                            onClicked: NotesTodoStore.deleteTodo(todoRow.modelData.id)
+                                            active: confirming
+                                            tip: confirming ? qsTr("Click again to delete") : qsTr("Delete")
+                                            onClicked: {
+                                                if (confirming) {
+                                                    root.confirmDeleteTodoId = ""
+                                                    confirmDeleteTodoTimer.stop()
+                                                    NotesTodoStore.deleteTodo(todoRow.modelData.id)
+                                                } else {
+                                                    root.confirmDeleteTodoId = todoRow.modelData.id
+                                                    confirmDeleteTodoTimer.restart()
+                                                }
+                                            }
                                         }
                                     }
 
@@ -1652,7 +1684,7 @@ Item {
                                             text: root.editTodoText
                                             color: root.textColor
                                             font.family: root.theme.popup.font.family
-                                            font.pixelSize: 12
+                                            font.pixelSize: ControlBus.fs(12)
                                             selectByMouse: true
                                             onActiveFocusChanged: if (activeFocus) root.ensurePinnedForInput()
                                             onTextChanged: root.editTodoText = text
@@ -1687,7 +1719,7 @@ Item {
                                             Rectangle {
                                                 Layout.preferredWidth: 82
                                                 height: 24
-                                                radius: 7
+                                                radius: 8
                                                 color: root.controlColor
                                                 border.width: 1
                                                 border.color: root.controlBorderColor
@@ -1700,7 +1732,7 @@ Item {
                                                     text: root.editTodoDue
                                                     color: root.textColor
                                                     font.family: root.theme.popup.font.family
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: ControlBus.fs(10)
                                                     selectByMouse: true
                                                     onActiveFocusChanged: if (activeFocus) root.ensurePinnedForInput()
                                                     onTextEdited: root.editTodoDue = text.trim()
@@ -1712,7 +1744,7 @@ Item {
                                                         textFormat: Text.PlainText
                                                         color: root.tertiaryColor
                                                         font.family: root.theme.popup.font.family
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: ControlBus.fs(10)
                                                         visible: parent.text.length === 0
                                                     }
                                                 }
@@ -1782,7 +1814,7 @@ Item {
                                         textFormat: Text.PlainText
                                         color: root.textColor
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 13
+                                        font.pixelSize: ControlBus.fs(13)
                                         font.weight: Font.DemiBold
                                     }
                                     Text {
@@ -1793,7 +1825,7 @@ Item {
                                         textFormat: Text.PlainText
                                         color: root.secondaryColor
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                     }
                                 }
                             }

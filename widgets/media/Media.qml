@@ -21,8 +21,9 @@ Item {
     readonly property url popoutBackdropSource: nowPlaying.thumbnail || ""
 
     readonly property bool hasTrack: ControlBus.mediaEnabled && nowPlaying.available && (nowPlaying.title || "").trim().length > 0
-    visible: hasTrack
-    implicitWidth: hasTrack ? Math.max(148, Math.min(292, barRow.implicitWidth + 18)) : 0
+    readonly property bool barShown: hasTrack && (!ControlBus.prefs.mediaHidePaused || nowPlaying.playing)
+    visible: barShown
+    implicitWidth: barShown ? Math.max(ControlBus.prefs.mediaTitle ? 148 : 40, Math.min(ControlBus.prefs.mediaTitleWidth + 142, barRow.implicitWidth + 18)) : 0
     implicitHeight: hasTrack ? 28 : 0
 
     onHasTrackChanged: {
@@ -48,7 +49,6 @@ Item {
 
     readonly property color fallbackAccent: root.bar.theme.colors.accent
     property color accent: fallbackAccent
-    Behavior on accent { ColorAnimation { duration: 480; easing.type: Easing.InOutCubic } }
     readonly property color brightAccent: Qt.lighter(root.accent, root.bar.theme.dark ? 1.24 : 1.18)
     onFallbackAccentChanged: {
         if (!ControlBus.mediaDynamicAccent)
@@ -357,7 +357,7 @@ component CircularArtwork: Item {
             font.family: root.bar.theme.popup.iconFont.family
             font.pixelSize: playerButton.iconSize
 
-            Behavior on color { ColorAnimation { duration: 150 } }
+            Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
         }
 
         MouseArea {
@@ -369,7 +369,7 @@ component CircularArtwork: Item {
         }
 
         scale: playerButton.pressed ? 0.88 : 1.0
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic } }
     }
 
     function rgbToHsl(r, g, b) {
@@ -642,7 +642,7 @@ component CircularArtwork: Item {
     }
 
     // Keep the compact title row stable; the full player island opens on hover.
-    property real titleMaxWidth: 150
+    property real titleMaxWidth: ControlBus.prefs.mediaTitleWidth
 
     RowLayout {
         id: barRow
@@ -656,10 +656,11 @@ component CircularArtwork: Item {
             width: 22
             height: 22
             Layout.alignment: Qt.AlignVCenter
-            visible: root.hasTrack
+            visible: root.hasTrack && ControlBus.prefs.mediaArtwork
 
             Canvas {
                 id: thumbProgressRing
+                visible: ControlBus.prefs.mediaRing
                 anchors.fill: parent
                 readonly property real progress: root.smoothProgress
 
@@ -709,11 +710,12 @@ component CircularArtwork: Item {
         // While scrolling, the volume level takes its place for a moment
         Item {
             id: titleViewport
+            visible: ControlBus.prefs.mediaTitle
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: root.titleMaxWidth
             clip: true
 
-            property string targetText: (nowPlaying.title || qsTr("Playing")) + (nowPlaying.artist ? " · " + nowPlaying.artist : "")
+            property string targetText: (nowPlaying.title || qsTr("Playing")) + (ControlBus.prefs.mediaArtist && nowPlaying.artist ? " · " + nowPlaying.artist : "")
             property string renderedText: targetText
             property real swapOpacity: 1.0
             property real swapY: 0.0
@@ -726,7 +728,7 @@ component CircularArtwork: Item {
             implicitHeight: titleMetrics.implicitHeight
 
             Behavior on implicitWidth {
-                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: ControlBus.ms(200); easing.type: Easing.OutCubic }
             }
 
             onTargetTextChanged: {
@@ -743,8 +745,8 @@ component CircularArtwork: Item {
             SequentialAnimation {
                 id: trackSwapAnim
                 ParallelAnimation {
-                    NumberAnimation { target: titleViewport; property: "swapOpacity"; to: 0.0; duration: 110; easing.type: Easing.InCubic }
-                    NumberAnimation { target: titleViewport; property: "swapY"; to: -5; duration: 110; easing.type: Easing.InCubic }
+                    NumberAnimation { target: titleViewport; property: "swapOpacity"; to: 0.0; duration: ControlBus.ms(110); easing.type: Easing.InCubic }
+                    NumberAnimation { target: titleViewport; property: "swapY"; to: -5; duration: ControlBus.ms(110); easing.type: Easing.InCubic }
                 }
                 ScriptAction {
                     script: {
@@ -754,8 +756,8 @@ component CircularArtwork: Item {
                 }
                 PropertyAction { target: titleViewport; property: "swapY"; value: 5 }
                 ParallelAnimation {
-                    NumberAnimation { target: titleViewport; property: "swapOpacity"; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: titleViewport; property: "swapY"; to: 0; duration: 180; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: titleViewport; property: "swapOpacity"; to: 1.0; duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
+                    NumberAnimation { target: titleViewport; property: "swapY"; to: 0; duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
                 }
             }
 
@@ -767,7 +769,6 @@ component CircularArtwork: Item {
             }
 
             Item {
-                id: marqueeClip
                 anchors.fill: parent
                 visible: !root.volumeHintShown
                 opacity: titleViewport.swapOpacity
@@ -792,7 +793,6 @@ component CircularArtwork: Item {
                     }
 
                     SequentialAnimation on x {
-                        id: marqueeAnim
                         running: titleViewport.overflows && nowPlaying.playing && !trackSwapAnim.running
                         loops: Animation.Infinite
                         onRunningChanged: if (!running) marqueeRow.x = 0
@@ -832,10 +832,10 @@ component CircularArtwork: Item {
             clip: true
 
             Behavior on Layout.preferredWidth {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic }
             }
             Behavior on opacity {
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
             }
 
             Row {
@@ -846,7 +846,6 @@ component CircularArtwork: Item {
     model: 5
 
     delegate: Rectangle {
-        id: miniBar
         required property int index
 
         readonly property real lvl: compactAudioLevels.levels[index] ?? 0
@@ -862,7 +861,7 @@ component CircularArtwork: Item {
 
         Behavior on height {
             NumberAnimation {
-                duration: 180
+                duration: ControlBus.ms(180)
                 easing.type: Easing.OutCubic
             }
         }
@@ -875,6 +874,12 @@ component CircularArtwork: Item {
     // THE PLAYER POPUP — one shared glass surface. The circular
     // cover, controls and spectrum bars sit directly on it; lyrics
     // widen the same surface without creating a second card.
+    SbHotkey {
+        action: "mediaHotkey"
+        keys: ControlBus.mediaEnabled ? ControlBus.mediaHotkey.trim() : ""
+        onActivated: if (root.barShown) root.popoutPanel?.togglePin(root)
+    }
+
     property Component popout: Component {
         Item {
             id: island
@@ -890,7 +895,6 @@ component CircularArtwork: Item {
             
 // Pure-vector album-accent atmosphere (zero blur shader, zero offscreen FBO)
             Rectangle {
-                id: artworkBackdrop
                 anchors.fill: parent
                 anchors.margins: 1
                 visible: root.hasTrack && ControlBus.mediaShowDepthColor
@@ -1062,7 +1066,6 @@ component CircularArtwork: Item {
                 visible: root.hasTrack
 
                 RowLayout {
-                    id: playerControlsRow
                     Layout.fillWidth: root.lyricsVertical
                     Layout.preferredWidth: root.lyricsVertical ? -1 : 450
                     Layout.fillHeight: !root.lyricsVertical
@@ -1071,7 +1074,6 @@ component CircularArtwork: Item {
 
                 // The expanded cover uses the same antialiased circular mask as the bar thumb.
                 CircularArtwork {
-                    id: coverArea
                     Layout.preferredWidth: 128
                     Layout.preferredHeight: 128
                     Layout.minimumWidth: 128
@@ -1094,12 +1096,11 @@ component CircularArtwork: Item {
                         }
                     }
                     Behavior on opacity {
-                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: ControlBus.ms(360); easing.type: Easing.OutCubic }
                     }
                 }
 
                 ColumnLayout {
-                    id: trackColumn
 
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -1118,7 +1119,7 @@ component CircularArtwork: Item {
                             elide: Text.ElideRight
                             color: root.bar.theme.colors.text
                             font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 17
+                            font.pixelSize: ControlBus.fs(16)
                             font.weight: Font.DemiBold
                             font.letterSpacing: -0.25
                         }
@@ -1134,7 +1135,7 @@ component CircularArtwork: Item {
                         color: root.accent
                         Behavior on color { ColorAnimation { duration: 420; easing.type: Easing.InOutCubic } }
                         font.family: root.bar.theme.popup.font.family
-                        font.pixelSize: 13
+                        font.pixelSize: ControlBus.fs(13)
                         font.weight: Font.Medium
                     }
 
@@ -1179,7 +1180,7 @@ component CircularArtwork: Item {
                             border.color: root.bar.theme.dark ? Qt.alpha("#000000", 0.25) : "#FFFFFF"
                             scale: seekArea.pressed ? 1.18 : 1
 
-                            Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic } }
                         }
 
                         MouseArea {
@@ -1207,7 +1208,7 @@ component CircularArtwork: Item {
                             text: root.formatTime(root.playhead)
                             color: root.bar.theme.colors.textTertiary
                             font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 10
+                            font.pixelSize: ControlBus.fs(10)
                         }
 
                         Item { Layout.fillWidth: true }
@@ -1216,7 +1217,7 @@ component CircularArtwork: Item {
                             text: root.formatTime(nowPlaying.duration)
                             color: root.bar.theme.colors.textTertiary
                             font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 10
+                            font.pixelSize: ControlBus.fs(10)
                         }
                     }
 
@@ -1241,7 +1242,6 @@ component CircularArtwork: Item {
 
                         // Play / pause — the big accent circle
                         Rectangle {
-                            id: playBtn
 
                             implicitWidth: 46
                             implicitHeight: 46
@@ -1253,7 +1253,7 @@ component CircularArtwork: Item {
                                     : root.accent
                             scale: playArea.pressed ? 0.89 : (playArea.containsMouse ? 1.06 : 1.0)
 
-                            Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: ControlBus.ms(180); easing.type: Easing.OutCubic } }
                             Behavior on scale {
                                 NumberAnimation {
                                     duration: playArea.pressed ? 90 : 280
@@ -1323,8 +1323,8 @@ component CircularArtwork: Item {
                             opacity: usable ? 1 : 0.45
                             scale: lyricsMouse.pressed ? 0.94 : 1
 
-                            Behavior on color { ColorAnimation { duration: 150 } }
-                            Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
+                            Behavior on scale { NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic } }
 
                             Row {
                                 id: lyricsRow
@@ -1357,7 +1357,7 @@ component CircularArtwork: Item {
                                     textFormat: Text.PlainText
                                     color: root.lyricsExpanded ? root.accent : root.bar.theme.colors.textSecondary
                                     font.family: root.bar.theme.popup.font.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     font.weight: Font.Medium
                                 }
                             }
@@ -1447,7 +1447,6 @@ component CircularArtwork: Item {
                     }
 
                     Item {
-                        id: lyricsPage
 
                         x: 0
                         y: 0
@@ -1566,11 +1565,11 @@ component CircularArtwork: Item {
                                             color: line.current ? line.lineActiveColor
                                                 : (line.past ? line.linePastColor : line.lineUpcomingColor)
                                             font.family: root.bar.theme.popup.font.family
-                                            font.pixelSize: 16
+                                            font.pixelSize: ControlBus.fs(16)
                                             font.weight: line.current ? Font.Bold : Font.Medium
 
                                             Behavior on color {
-                                                ColorAnimation { duration: 280; easing.type: Easing.OutCubic }
+                                                ColorAnimation { duration: ControlBus.ms(280); easing.type: Easing.OutCubic }
                                             }
                                         }
 
@@ -1579,7 +1578,7 @@ component CircularArtwork: Item {
                                             id: wordMetrics
 
                                             font.family: root.bar.theme.popup.font.family
-                                            font.pixelSize: 16
+                                            font.pixelSize: ControlBus.fs(16)
                                             font.weight: Font.Bold
                                         }
 
@@ -1652,7 +1651,7 @@ component CircularArtwork: Item {
 
                                                             Behavior on scale {
                                                                 NumberAnimation {
-                                                                    duration: 140
+                                                                    duration: ControlBus.ms(140)
                                                                     easing.type: Easing.OutCubic
                                                                 }
                                                             }
@@ -1665,17 +1664,16 @@ component CircularArtwork: Item {
                                                                 textFormat: Text.PlainText
                                                                 color: line.wordMutedColor
                                                                 font.family: root.bar.theme.popup.font.family
-                                                                font.pixelSize: 16
+                                                                font.pixelSize: ControlBus.fs(16)
                                                                 font.weight: Font.Bold
 
                                                                 Behavior on color {
-                                                                    ColorAnimation { duration: 320; easing.type: Easing.OutCubic }
+                                                                    ColorAnimation { duration: ControlBus.ms(320); easing.type: Easing.OutCubic }
                                                                 }
                                                             }
 
                                                             // Smooth sliding album-colored fill across actual word glyphs
                                                             Item {
-                                                                id: wordFillClip
 
                                                                 anchors.top: wordBase.top
                                                                 anchors.bottom: wordBase.bottom
@@ -1685,7 +1683,7 @@ component CircularArtwork: Item {
 
                                                                 Behavior on width {
                                                                     NumberAnimation {
-                                                                        duration: 45
+                                                                        duration: ControlBus.ms(45)
                                                                         easing.type: Easing.Linear
                                                                     }
                                                                 }
@@ -1697,7 +1695,7 @@ component CircularArtwork: Item {
                                                                     font: wordBase.font
 
                                                                     Behavior on color {
-                                                                        ColorAnimation { duration: 320; easing.type: Easing.OutCubic }
+                                                                        ColorAnimation { duration: ControlBus.ms(320); easing.type: Easing.OutCubic }
                                                                     }
                                                                 }
                                                             }
@@ -1728,7 +1726,7 @@ component CircularArtwork: Item {
                                 ? root.accent
                                 : Qt.alpha(root.bar.theme.colors.textTertiary, 0.78)
                             font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 9
+                            font.pixelSize: ControlBus.fs(10)
                             font.weight: Font.Medium
 
                             MouseArea {
@@ -1758,7 +1756,7 @@ component CircularArtwork: Item {
                                         : qsTr("No lyrics found")
                                 color: root.bar.theme.colors.textTertiary
                                 font.family: root.bar.theme.popup.font.family
-                                font.pixelSize: 12
+                                font.pixelSize: ControlBus.fs(12)
                             }
 
                             Rectangle {
@@ -1773,7 +1771,7 @@ component CircularArtwork: Item {
                                 border.width: 1
                                 border.color: Qt.alpha(root.accent, 0.32)
 
-                                Behavior on color { ColorAnimation { duration: 150 } }
+                                Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
 
                                 Text {
                                     id: lyricRetryLbl
@@ -1781,7 +1779,7 @@ component CircularArtwork: Item {
                                     text: qsTr("Retry")
                                     color: root.accent
                                     font.family: root.bar.theme.popup.font.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     font.weight: Font.DemiBold
                                 }
 

@@ -185,7 +185,7 @@ Item {
     Component.onCompleted: ControlBus.registerTheme(center.theme)
     Component.onDestruction: ControlBus.unregisterTheme(center.theme)
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("Control center")
+    Accessible.name: ControlBus.controlCenterEnabled ? qsTr("Control Center") : qsTr("Connectivity")
     Accessible.onPressAction: ControlBus.toggle(center.Screen.name)
 
     NetworkConnections { id: fallbackNetwork }
@@ -207,17 +207,33 @@ Item {
         scale: triggerArea.pressed ? 0.96 : 1
         Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
         Behavior on scale {
-            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic }
         }
 
         Row {
             id: barIconsRow
+            readonly property int gap: ControlBus.prefs.pillSpacing
 
             anchors.centerIn: parent
-            spacing: 7
+            spacing: gap || 7
+
+            // A Row lays out in child order, so re-add the icons in the chosen one
+            readonly property var order: ControlBus.prefs.pillOrder
+            function arrange(): void {
+                const icons = { network: barNetworkIconView, bluetooth: barBtIconBox, volume: barVolIconBox }
+                const names = Array.from(order).filter(n => icons[n])
+                const sorted = names.concat(Object.keys(icons).filter(n => !names.includes(n)))
+                for (const name of sorted)
+                    icons[name].parent = null
+                for (const name of sorted)
+                    icons[name].parent = barIconsRow
+            }
+            onOrderChanged: arrange()
+            Component.onCompleted: arrange()
 
             Text {
                 id: barNetworkIconView
+                visible: ControlBus.prefs.pillNetwork
 
                 readonly property bool connected: ControlBus.wifiPendingState !== 0
                     && (((network?.primary?.kind ?? "none") !== "none" && network?.primary?.connectivity === "internet")
@@ -243,15 +259,16 @@ Item {
                 font.pixelSize: center.settings.iconSize
 
                 Behavior on color {
-                    ColorAnimation { duration: 60 }
+                    ColorAnimation { duration: ControlBus.ms(60) }
                 }
                 Behavior on opacity {
-                    NumberAnimation { duration: 60 }
+                    NumberAnimation { duration: ControlBus.ms(60) }
                 }
             }
 
             Item {
                 id: barBtIconBox
+                visible: ControlBus.prefs.pillBluetooth
 
                 readonly property bool isOn: center.effectiveBtOn
                 readonly property bool hasDevice: isOn && ((bluetooth?.connected?.length ?? 0) > 0)
@@ -280,28 +297,40 @@ Item {
                     font.pixelSize: center.settings.iconSize
 
                     Behavior on color {
-                        ColorAnimation { duration: 60 }
+                        ColorAnimation { duration: ControlBus.ms(60) }
                     }
                     Behavior on opacity {
-                        NumberAnimation { duration: 60 }
+                        NumberAnimation { duration: ControlBus.ms(60) }
                     }
                 }
             }
 
             Item {
                 id: barVolIconBox
+                visible: ControlBus.prefs.pillVolume
 
                 readonly property bool isMuted: speakers?.muted ?? false
                 readonly property int level: speakers?.volume ?? 0
 
                 anchors.verticalCenter: parent.verticalCenter
-                width: barVolIconView.implicitWidth
+                width: barVolIconView.implicitWidth + (volText.visible ? volText.implicitWidth + 4 : 0)
                 height: barVolIconView.implicitHeight
+
+                SbRollingText {
+                    id: volText
+                    visible: ControlBus.prefs.pillVolumeText
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: barVolIconBox.level + "%"
+                    color: center.settings.textColor
+                    font.family: center.theme.bar.font.family
+                    font.pixelSize: ControlBus.fs(12)
+                }
 
                 Text {
                     id: barVolIconView
 
-                    anchors.centerIn: parent
+                    anchors.verticalCenter: parent.verticalCenter
                     text: center.volumeIcon(barVolIconBox.level, barVolIconBox.isMuted)
                     textFormat: Text.PlainText
                     color: barVolIconBox.isMuted
@@ -314,10 +343,10 @@ Item {
                     font.pixelSize: center.settings.iconSize
 
                     Behavior on color {
-                        ColorAnimation { duration: 150 }
+                        ColorAnimation { duration: ControlBus.ms(150) }
                     }
                     Behavior on opacity {
-                        NumberAnimation { duration: 150 }
+                        NumberAnimation { duration: ControlBus.ms(150) }
                     }
                 }
             }
@@ -327,6 +356,12 @@ Item {
     // THE HOVER POPOUT — the bar's shared panel (layouts/Popout.qml) grows
     // out of the bar under the pill, with the spring squash-and-stretch,
     // and holds the live Wi-Fi connection, Bluetooth status and volume
+    SbHotkey {
+        action: "statusPillHotkey"
+        keys: ControlBus.controlCenterPillEnabled ? ControlBus.statusPillHotkey.trim() : ""
+        onActivated: if (!center.suppressPopout) center.bar.popout?.togglePin(center)
+    }
+
     property Component popout: Component {
         Item {
             implicitWidth: 220
@@ -548,7 +583,7 @@ Repeater {
 
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: ControlBus.controlCenterEnabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: ControlBus.toggle(center.Screen.name)
     }
 }

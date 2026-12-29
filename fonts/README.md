@@ -1,6 +1,6 @@
 # Fonts
 
-SimplyBar can install two optional fonts for the intended appearance. They are installed for the current Windows user; administrator privileges are not required. The font files are downloaded when the installer runs and are not included in this repository.
+SimplyBar can install the two fonts it needs for text and icons. They are installed for the current Windows user; administrator privileges are not required. The font files are downloaded when the installer runs and are not included in this repository.
 
 | Font | Used for | License |
 |---|---|---|
@@ -9,7 +9,7 @@ SimplyBar can install two optional fonts for the intended appearance. They are i
 
 ## Install
 
-Open the **Appearance & Dependencies** page in the Welcome Wizard and select **Install fonts**, or run `manage-fonts.bat` and choose Install. The wizard shows progress and the result for each font.
+On the first step of the setup wizard, select **Install fonts**, or run `manage-fonts.bat` and choose Install. The wizard shows progress and the result for each font.
 
 ## Uninstall
 

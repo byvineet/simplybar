@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import "../bus"
 
 Item {
-    id: powerPage
 
     required property var center
     required property var pageHost
@@ -43,7 +42,8 @@ Item {
                         theme: center.theme
                 glyph: center.settings.icons.back
                 iconSize: 13
-                boxSize: 28
+                boxSize: 34
+                cornerRadius: 17
                 tip: qsTr("Back")
                 onClicked: {
                     center.pendingPowerAction = ""
@@ -52,9 +52,9 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                radius: 10
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                radius: 18
                 color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
                 SbGlyph {
                         theme: center.theme
@@ -135,7 +135,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 104
                             Layout.columnSpan: modelData.action === "shutdown" ? 2 : 1
-                            radius: 14
+                            radius: 20
                             color: powerTileMouse.containsMouse ? center.settings.controlHoverColor : center.settings.mainCardColor
                             border.width: 1
                             border.color: center.settings.mainBorderColor
@@ -150,9 +150,9 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Rectangle {
-                                        Layout.preferredWidth: 30
-                                        Layout.preferredHeight: 30
-                                        radius: 10
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
+                                        radius: 18
                                         color: Qt.alpha(center.settings.accentColor, 0.13)
                                         SbGlyph {
                         theme: center.theme
@@ -199,7 +199,7 @@ Item {
                     Layout.fillWidth: true
                     visible: center.pendingPowerAction !== ""
                     implicitHeight: confirmPowerColumn.implicitHeight + 22
-                    radius: 14
+                    radius: 20
                     color: center.settings.mainRaisedColor
                     border.width: 1
                     border.color: Qt.alpha(center.settings.accentColor, 0.35)

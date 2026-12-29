@@ -1,6 +1,6 @@
 # matugen-theme.ps1
 # Generates Material You color palettes from Windows wallpapers using Matugen.
-# and stores inside the widget's YASB DataFolder:
+# and stores them inside the widget's YASB DataFolder:
 #   - matugen-palette.json  (active palette for fast boot)
 #   - matugen-cache.json    (per-wallpaper cache, max 200 entries)
 #   - matugen-state.txt     (last wallpaper path|mtime)
@@ -142,22 +142,26 @@ if ($PreCacheFolder) {
             $normKey = Normalize-Key $f.FullName
             $mtime = $f.LastWriteTimeUtc.Ticks
             $cachedEntry = $cacheMap[$normKey]
-            if ($cachedEntry -and $cachedEntry.mtime -eq $mtime -and $cachedEntry.colors) {
+            if ($cachedEntry -and $cachedEntry.mtime -eq $mtime -and ($cachedEntry.colors -or $cachedEntry.failed)) {
                 continue
             }
             if (-not $matugenExe) {
                 $matugenExe = Find-MatugenExe
                 if (-not $matugenExe) { exit 0 }
             }
-            $colors = Invoke-MatugenColors $matugenExe $f.FullName
+            $colors = $null
+            try { $colors = Invoke-MatugenColors $matugenExe $f.FullName } catch { }
             $processed++
             if ($colors) {
                 $cacheMap[$normKey] = [PSCustomObject]@{
                     mtime  = $mtime
                     colors = $colors
                 }
-                $updated = $true
+            } else {
+                # Remembered so a broken image can't use up every run
+                $cacheMap[$normKey] = [PSCustomObject]@{ mtime = $mtime; failed = $true }
             }
+            $updated = $true
         }
     }
 

@@ -7,7 +7,7 @@ import Yasb.Bar
 import "../bus"
 
 // ActiveWindow — compact focused-window pill powered by YASB 3's native ActiveWindowTracker.
-// Zero polling overhead; active-window.ps1 is invoked only when clicking Minimize or Close.
+// Zero polling overhead.
 Item {
     id: root
 
@@ -16,7 +16,6 @@ Item {
     property real popoutCornerRadius: bar.theme.popup.radius
     property real popoutPadding: 14
 
-    readonly property string scriptPath: FileStore.resolve(Qt.resolvedUrl("active-window.ps1"))
     readonly property var winInfo: tracker.window || ({})
     readonly property real windowHwnd: Number(winInfo.hwnd || 0)
     readonly property string windowTitle: String(winInfo.title || "").trim()
@@ -61,20 +60,6 @@ Item {
         return "web_asset"
     }
 
-    function sendAction(action: string): void {
-        if (!scriptPath || windowHwnd <= 0 || actionRunner.running)
-            return
-        actionRunner.command = [
-            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-            "-File", scriptPath, "-Action", action, "-Hwnd", String(Math.round(windowHwnd))
-        ]
-        actionRunner.run()
-    }
-
-    Process {
-        id: actionRunner
-    }
-
     RowLayout {
         id: pillRow
         anchors.centerIn: parent
@@ -109,7 +94,7 @@ Item {
         Text {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
-            text: root.windowTitle.length > 0 ? root.windowTitle : root.processName
+            text: root.windowTitle.length > 0 && !(ControlBus.prefs.activeWindowAppName && root.processName.length > 0) ? root.windowTitle : root.processName
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: root.bar.theme.colors.text
@@ -119,14 +104,56 @@ Item {
         }
     }
 
+    SbHotkey {
+        action: "activeWindowHotkey"
+        keys: ControlBus.activeWindowEnabled ? ControlBus.activeWindowHotkey.trim() : ""
+        onActivated: if (root.shown) root.bar.popout?.togglePin(root)
+    }
+
     // Hover preview card shown inside the shared Popout window
     property Component popout: Component {
         ColumnLayout {
-            implicitWidth: 292
+            id: card
+            // Set on the rows: a layout overrides its own implicitWidth
+            readonly property int contentWidth: 320
             spacing: 12
 
+            // Only alive while the popup is, so nothing is tracked otherwise
+            TaskbarApps { id: apps }
+
+            // Live picture of the window, drawn by Windows (DWM) over this area
+            Rectangle {
+                visible: ControlBus.prefs.activeWindowPreview && root.windowHwnd > 0
+                Layout.preferredWidth: card.contentWidth
+                Layout.preferredHeight: thumb.height + 12
+                radius: 12
+                color: root.bar.theme.colors.control
+                border.width: 1
+                border.color: previewArea.containsMouse ? root.bar.theme.colors.accent : root.bar.theme.colors.controlBorder
+
+                WindowThumbnail {
+                    id: thumb
+                    readonly property real aspect: sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 16 / 9
+                    anchors.centerIn: parent
+                    width: Math.min(card.contentWidth - 12, 190 * aspect)
+                    height: width / aspect
+                    hwnd: parent.visible ? root.windowHwnd : 0
+                }
+
+                MouseArea {
+                    id: previewArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Bring this window to the front")
+                    onClicked: apps.focus(root.windowHwnd)
+                }
+            }
+
             RowLayout {
-                Layout.fillWidth: true
+                Layout.preferredWidth: card.contentWidth
+                Layout.maximumWidth: card.contentWidth
                 spacing: 12
 
                 Rectangle {
@@ -183,74 +210,7 @@ Item {
                         elide: Text.ElideRight
                         color: root.bar.theme.colors.textSecondary
                         font.family: root.bar.theme.popup.font.family
-                        font.pixelSize: 11
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 30
-                    radius: 9
-                    color: minMouse.containsMouse ? root.bar.theme.colors.hover : root.bar.theme.colors.control
-                    border.width: 1
-                    border.color: root.bar.theme.colors.controlBorder
-                    Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        SbGlyph { theme: root.bar.theme; text: "minimize"; color: root.bar.theme.colors.text; font.pixelSize: 15 }
-                        Text {
-                            text: qsTr("Minimize")
-                            color: root.bar.theme.colors.text
-                            font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                        }
-                    }
-
-                    MouseArea {
-                        id: minMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.sendAction("minimize")
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 30
-                    radius: 9
-                    color: closeMouse.containsMouse ? Qt.alpha(root.bar.theme.colors.critical, 0.22) : root.bar.theme.colors.control
-                    border.width: 1
-                    border.color: closeMouse.containsMouse ? Qt.alpha(root.bar.theme.colors.critical, 0.5) : root.bar.theme.colors.controlBorder
-                    Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        SbGlyph { theme: root.bar.theme; text: "close"; color: closeMouse.containsMouse ? root.bar.theme.colors.critical : root.bar.theme.colors.text; font.pixelSize: 15 }
-                        Text {
-                            text: qsTr("Close")
-                            color: closeMouse.containsMouse ? root.bar.theme.colors.critical : root.bar.theme.colors.text
-                            font.family: root.bar.theme.popup.font.family
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                        }
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.sendAction("close")
+                        font.pixelSize: ControlBus.fs(11)
                     }
                 }
             }

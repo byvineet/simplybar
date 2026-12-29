@@ -1,4 +1,5 @@
 import QtQuick
+import "../bus"
 
 Rectangle {
     id: powerActionButton
@@ -10,8 +11,8 @@ Rectangle {
     signal clicked()
 
     implicitWidth: Math.max(76, powerActionLabel.implicitWidth + 24)
-    implicitHeight: 32
-    radius: 9
+    implicitHeight: 36
+    radius: height / 2
     color: primary
         ? (powerActionMouse.pressed
             ? Qt.darker(settings.accentColor, 1.10)
@@ -30,8 +31,8 @@ Rectangle {
     Accessible.name: powerActionButton.text
     Accessible.onPressAction: powerActionButton.clicked()
 
-    Behavior on color { ColorAnimation { duration: 140 } }
-    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+    Behavior on color { ColorAnimation { duration: ControlBus.ms(140) } }
+    Behavior on scale { NumberAnimation { duration: ControlBus.ms(100); easing.type: Easing.OutCubic } }
 
     Text {
         id: powerActionLabel
@@ -42,7 +43,7 @@ Rectangle {
             ? powerActionButton.settings.onAccentColor
             : powerActionButton.settings.popupTextColor
         font.family: powerActionButton.settings.popupFont.family
-        font.pixelSize: 12
+        font.pixelSize: ControlBus.fs(12)
         font.weight: Font.DemiBold
     }
 

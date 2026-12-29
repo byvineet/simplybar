@@ -7,7 +7,6 @@ import Yasb.Common
 import "../bus"
 
 Item {
-    id: wifiPage
 
     required property var center
     required property var pageHost
@@ -46,7 +45,8 @@ Item {
                         theme: center.theme
                 glyph: center.settings.icons.back
                 iconSize: 13
-                boxSize: 28
+                boxSize: 34
+                cornerRadius: 17
                 tip: qsTr("Back")
                 onClicked: {
                     center.page = "main"
@@ -56,9 +56,9 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                radius: 10
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                radius: 18
                 color: center.effectiveWifiOn
                     ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
                     : center.settings.controlColor
@@ -90,7 +90,7 @@ Item {
                     elide: Text.ElideRight
                     color: center.settings.popupSecondaryTextColor
                     font.family: center.settings.popupFont.family
-                    font.pixelSize: 11
+                    font.pixelSize: ControlBus.fs(11)
                     text: {
                         if (!wifi.available)
                             return qsTr("Adapter unavailable")
@@ -120,18 +120,31 @@ Item {
                 enabled: wifi.enabled && !wifi.scanning
                 glyph: center.settings.icons.refresh
                 iconSize: 14
-                boxSize: 28
+                boxSize: 34
+                cornerRadius: 17
                 tip: qsTr("Scan networks")
                 onClicked: wifi.scan()
             }
 
             SbIconButton {
-                        theme: center.theme
-                glyph: center.settings.icons.settings
-                iconSize: 14
-                boxSize: 28
-                tip: qsTr("Network settings")
-                onClicked: center.openUrl("ms-settings:network-wifi")
+                id: wifiMore
+                theme: center.theme
+                glyph: "more_vert"
+                iconSize: 15
+                boxSize: 34
+                cornerRadius: 17
+                tip: qsTr("More")
+                onClicked: wifiMenu.openFrom(wifiMore)
+
+                SbMenu {
+                    id: wifiMenu
+                    theme: center.theme
+                    actions: [
+                        { value: "scan", label: qsTr("Scan networks"), icon: center.settings.icons.refresh },
+                        { value: "settings", label: qsTr("Network settings"), icon: center.settings.icons.settings }
+                    ]
+                    onPicked: value => value === "scan" ? wifi.scan() : center.openUrl("ms-settings:network-wifi")
+                }
             }
 
             SbPillSwitch {
@@ -175,7 +188,7 @@ Item {
                         theme: center.theme
                     text: center.settings.icons.warning
                     color: center.settings.errorColor
-                    font.pixelSize: 15
+                    font.pixelSize: 14
                 }
 
                 Text {
@@ -198,7 +211,7 @@ Item {
             Layout.bottomMargin: 2
             visible: wifi.enabled && wifi.networks.count > 4
             height: 32
-            radius: 10
+            radius: 15
             color: center.settings.controlColor
             border.width: 1
             border.color: wifiSearchField.activeFocus
@@ -329,14 +342,14 @@ Item {
                     visible: wifi.available && (!wifi.enabled || !wifi.scanning)
                     width: wifiActionBtnLabel.implicitWidth + 28
                     height: 32
-                    radius: 16
+                    radius: 20
                     color: wifiActionBtnArea.containsMouse
                         ? Qt.alpha(center.settings.accentColor, 0.88)
                         : center.settings.accentColor
                     scale: wifiActionBtnArea.pressed ? 0.94 : 1
 
                     Behavior on scale {
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic }
                     }
 
                     Text {
@@ -385,6 +398,12 @@ Item {
             ColumnLayout {
                 id: wifiColumn
 
+                // Rises into place as the page slides in
+                transform: Translate {
+                    y: center.page === "wifi" ? 0 : 14
+                    Behavior on y { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
+                }
+
                 x: 10
                 y: 8
                 width: Math.max(0, wifiScroll.width - 20)
@@ -416,27 +435,26 @@ Item {
 
                         Layout.fillWidth: true
                         visible: connected
-                        implicitHeight: connectedNetRow.implicitHeight + 18
-                        radius: 14
-                        color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.16 : 0.10)
+                        implicitHeight: connectedNetRow.implicitHeight + connectedActions.implicitHeight + 46
+                        radius: 18
+                        color: center.settings.popupCardColor
                         border.width: 1
-                        border.color: Qt.alpha(center.settings.accentColor, 0.35)
+                        border.color: center.settings.popupCardBorderColor
 
                         RowLayout {
                             id: connectedNetRow
 
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
+                            anchors.top: parent.top
+                            anchors.margins: 12
                             spacing: 10
 
                             Rectangle {
                                 Layout.preferredWidth: 36
                                 Layout.preferredHeight: 36
-                                radius: 11
-                                color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.24 : 0.16)
+                                radius: 18
+                                color: center.settings.accentColor
 
                                 SbGlyph {
                         theme: center.theme
@@ -444,7 +462,7 @@ Item {
                                     text: connectedNetCard.qualityIcon()
                                     color: connectedNetCard.noInternet
                                         ? center.settings.errorColor
-                                        : center.settings.accentColor
+                                        : center.settings.onAccentColor
                                     font.pixelSize: 18
                                 }
 
@@ -456,8 +474,8 @@ Item {
                                     anchors.bottomMargin: 3
                                     visible: connectedNetCard.secured
                                     text: center.settings.icons.lock
-                                    color: center.settings.accentColor
-                                    font.pixelSize: 9
+                                    color: center.settings.onAccentColor
+                                    font.pixelSize: 10
                                 }
                             }
 
@@ -482,49 +500,56 @@ Item {
                                         ? center.settings.errorColor
                                         : center.settings.accentColor
                                     font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     text: (connectedNetCard.noInternet ? qsTr("No internet") : qsTr("Connected"))
                                         + qsTr(" · %1 (%2%)").arg(center.wifiSignalLabel(connectedNetCard.quality)).arg(connectedNetCard.quality)
                                         + (connectedNetCard.secured ? qsTr(" · Secured") : qsTr(" · Open"))
                                 }
                             }
 
+
+                        }
+
+                        Rectangle {
+                            x: 12
+                            anchors.bottom: connectedActions.top
+                            anchors.bottomMargin: 8
+                            width: parent.width - 24
+                            height: 4
+                            radius: 2
+                            color: center.settings.controlColor
+
                             Rectangle {
-                                id: disconnectNetBtn
+                                width: parent.width * Math.max(0, Math.min(100, connectedNetCard.quality)) / 100
+                                height: parent.height
+                                radius: 2
+                                color: center.settings.accentColor
+                                Behavior on width { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.OutCubic } }
+                            }
+                        }
 
-                                Layout.preferredWidth: disconnectNetLabel.implicitWidth + 18
-                                Layout.preferredHeight: 28
-                                radius: 14
-                                color: disconnectNetArea.containsMouse
-                                    ? center.settings.controlHoverColor
-                                    : center.settings.controlColor
-                                border.width: 1
-                                border.color: center.settings.controlBorderColor
-                                scale: disconnectNetArea.pressed ? 0.94 : 1
+                        RowLayout {
+                            id: connectedActions
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 12
+                            spacing: 6
 
-                                Behavior on scale {
-                                    NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                }
-
-                                Text {
-                                    id: disconnectNetLabel
-
-                                    anchors.centerIn: parent
-                                    text: qsTr("Disconnect")
-                                    color: center.settings.popupTextColor
-                                    font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
-                                }
-
-                                MouseArea {
-                                    id: disconnectNetArea
-
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: wifi.disconnectNetwork()
-                                }
+                            SbButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                theme: center.theme
+                                text: qsTr("Disconnect")
+                                onClicked: wifi.disconnectNetwork()
+                            }
+                            SbButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                theme: center.theme
+                                text: qsTr("Forget network")
+                                visible: connectedNetCard.known
+                                onClicked: wifi.forget(connectedNetCard.ssid)
                             }
                         }
                     }
@@ -536,8 +561,8 @@ Item {
                     Layout.topMargin: 4
                     Layout.leftMargin: 4
                     text: center.wifiFilter !== ""
-                        ? qsTr("MATCHING NETWORKS")
-                        : qsTr("AVAILABLE NETWORKS")
+                        ? qsTr("Matching networks")
+                        : qsTr("Available networks")
                     textFormat: Text.PlainText
                     color: center.settings.popupTertiaryTextColor
                     font: center.settings.popupMetaFont
@@ -549,6 +574,8 @@ Item {
 
                     delegate: Rectangle {
                         id: netRow
+
+                        NumberAnimation on opacity { from: 0; to: 1; duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
 
                         required property string ssid
                         required property bool hidden
@@ -574,7 +601,7 @@ Item {
                         Layout.fillWidth: true
                         visible: !connected && matchesFilter
                         implicitHeight: netColumn.implicitHeight + 14
-                        radius: 12
+                        radius: 18
                         color: askingPassword
                             ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.12 : 0.08)
                             : netArea.containsMouse
@@ -588,7 +615,7 @@ Item {
                                 : center.settings.popupCardBorderColor
 
                         Behavior on color {
-                            ColorAnimation { duration: 150 }
+                            ColorAnimation { duration: ControlBus.ms(150) }
                         }
 
                         MouseArea {
@@ -627,7 +654,7 @@ Item {
                                 Rectangle {
                                     Layout.preferredWidth: 32
                                     Layout.preferredHeight: 32
-                                    radius: 10
+                                    radius: 15
                                     color: center.settings.controlColor
 
                                     SbGlyph {
@@ -647,7 +674,7 @@ Item {
                                         visible: netRow.secured
                                         text: center.settings.icons.lock
                                         color: center.settings.popupSecondaryTextColor
-                                        font.pixelSize: 8
+                                        font.pixelSize: 10
                                     }
                                 }
 
@@ -662,7 +689,7 @@ Item {
                                         elide: Text.ElideRight
                                         color: netRow.isConnecting ? center.settings.accentColor : center.settings.popupTextColor
                                         font.family: center.settings.popupFont.family
-                                        font.pixelSize: 13
+                                        font.pixelSize: ControlBus.fs(13)
                                         font.weight: Font.Medium
                                     }
 
@@ -672,7 +699,7 @@ Item {
                                         elide: Text.ElideRight
                                         color: netRow.isConnecting ? center.settings.accentColor : center.settings.popupTertiaryTextColor
                                         font.family: center.settings.popupFont.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                         text: netRow.isConnecting
                                             ? qsTr("Connecting…")
                                             : qsTr("%1 (%2%)").arg(center.wifiSignalLabel(netRow.quality)).arg(netRow.quality)
@@ -684,7 +711,7 @@ Item {
                                     visible: !netRow.isConnecting && (netRow.known || netRow.autoConnect)
                                     Layout.preferredWidth: savedTagLabel.implicitWidth + 12
                                     Layout.preferredHeight: 20
-                                    radius: 10
+                                    radius: 15
                                     color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.16 : 0.10)
 
                                     Text {
@@ -698,14 +725,25 @@ Item {
                                 }
 
                                 SbIconButton {
-                        theme: center.theme
+                                    id: netMore
+                                    theme: center.theme
                                     visible: netRow.known && !netRow.isConnecting && !netRow.askingPassword
-                                    glyph: center.settings.icons.trash
-                                    iconSize: 13
-                                    boxSize: 26
-                                    tip: qsTr("Forget network")
-                                    iconColor: center.settings.popupSecondaryTextColor
-                                    onClicked: wifi.forget(netRow.ssid)
+                                    glyph: "more_horiz"
+                                    iconSize: 15
+                                    boxSize: 34
+                                    cornerRadius: 17
+                                    tip: qsTr("More")
+                                    onClicked: netMenu.openFrom(netMore)
+
+                                    SbMenu {
+                                        id: netMenu
+                                        theme: center.theme
+                                        actions: [
+                                            { value: "connect", label: qsTr("Connect"), icon: center.settings.icons.wifi },
+                                            { value: "forget", label: qsTr("Forget network"), icon: center.settings.icons.trash, danger: true }
+                                        ]
+                                        onPicked: value => value === "connect" ? wifi.connectTo(netRow.ssid, "", true) : wifi.forget(netRow.ssid)
+                                    }
                                 }
 
                                 SbGlyph {
@@ -722,8 +760,15 @@ Item {
                                 id: passwordDrawer
 
                                 Layout.fillWidth: true
-                                visible: netRow.askingPassword
+                                Layout.preferredHeight: netRow.askingPassword ? implicitHeight : 0
+                                visible: Layout.preferredHeight > 0.5
+                                enabled: netRow.askingPassword
+                                opacity: netRow.askingPassword ? 1 : 0
+                                clip: true
                                 spacing: 8
+
+                                Behavior on Layout.preferredHeight { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.OutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration } }
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -749,7 +794,7 @@ Item {
 
                                         background: Rectangle {
                                             implicitHeight: 34
-                                            radius: 10
+                                            radius: 15
                                             color: center.settings.controlColor
                                             border.width: 1
                                             border.color: passwordField.activeFocus
@@ -780,78 +825,18 @@ Item {
                                         Layout.preferredHeight: 1
                                     }
 
-                                    Rectangle {
-                                        width: cancelPwdLabel.implicitWidth + 18
-                                        height: 28
-                                        radius: 14
-                                        color: cancelPwdArea.containsMouse
-                                            ? center.settings.controlHoverColor
-                                            : center.settings.controlColor
-                                        border.width: 1
-                                        border.color: center.settings.controlBorderColor
-                                        scale: cancelPwdArea.pressed ? 0.94 : 1
-
-                                        Behavior on scale {
-                                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                        }
-
-                                        Text {
-                                            id: cancelPwdLabel
-
-                                            anchors.centerIn: parent
-                                            text: qsTr("Cancel")
-                                            color: center.settings.popupSecondaryTextColor
-                                            font.family: center.settings.popupFont.family
-                                            font.pixelSize: 11
-                                            font.weight: Font.Medium
-                                        }
-
-                                        MouseArea {
-                                            id: cancelPwdArea
-
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: center.wifiPasswordSsid = ""
-                                        }
+                                    SbButton {
+                                        theme: center.theme
+                                        text: qsTr("Cancel")
+                                        onClicked: center.wifiPasswordSsid = ""
                                     }
 
-                                    Rectangle {
-                                        readonly property bool canSubmit: passwordField.text.length > 0 && !netRow.isConnecting
-
-                                        width: submitPwdLabel.implicitWidth + 20
-                                        height: 28
-                                        radius: 14
-                                        opacity: canSubmit ? 1 : 0.45
-                                        color: submitPwdArea.containsMouse && canSubmit
-                                            ? Qt.alpha(center.settings.accentColor, 0.88)
-                                            : center.settings.accentColor
-                                        scale: submitPwdArea.pressed && canSubmit ? 0.94 : 1
-
-                                        Behavior on scale {
-                                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                        }
-
-                                        Text {
-                                            id: submitPwdLabel
-
-                                            anchors.centerIn: parent
-                                            text: netRow.isConnecting ? qsTr("Connecting…") : qsTr("Connect")
-                                            color: center.settings.onAccentColor
-                                            font.family: center.settings.popupFont.family
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                        }
-
-                                        MouseArea {
-                                            id: submitPwdArea
-
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            enabled: parent.canSubmit
-                                            onClicked: wifi.connectTo(netRow.ssid, passwordField.text, true)
-                                        }
+                                    SbButton {
+                                        theme: center.theme
+                                        primary: true
+                                        enabled: passwordField.text.length > 0 && !netRow.isConnecting
+                                        text: netRow.isConnecting ? qsTr("Connecting…") : qsTr("Connect")
+                                        onClicked: wifi.connectTo(netRow.ssid, passwordField.text, true)
                                     }
                                 }
                             }

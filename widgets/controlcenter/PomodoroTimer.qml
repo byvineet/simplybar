@@ -58,7 +58,7 @@ QtObject {
     property State saved: State {}
 
     property Timer ticker: Timer {
-        interval: 1000
+        interval: 250
         repeat: true
         running: timer.running
         triggeredOnStart: true
@@ -88,6 +88,7 @@ QtObject {
     }
 
     function pause() {
+        now = Date.now()
         saved.remaining = secondsLeft
         saved.running = false
     }
@@ -100,6 +101,7 @@ QtObject {
     }
 
     function reset() {
+        now = Date.now()
         saved.running = false
         saved.remaining = -1
     }

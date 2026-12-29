@@ -36,7 +36,7 @@ Switch {
             color: sw.checked ? sw.theme.colors.textOnAccent : sw.theme.colors.text
 
             Behavior on x {
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: ControlBus.ms(180); easing.type: Easing.OutCubic }
             }
         }
     }

@@ -7,7 +7,6 @@ import Yasb.Common
 import "../bus"
 
 Item {
-    id: btPage
 
     required property var center
     required property var pageHost
@@ -44,7 +43,8 @@ Item {
                         theme: center.theme
                 glyph: center.settings.icons.back
                 iconSize: 13
-                boxSize: 28
+                boxSize: 34
+                cornerRadius: 17
                 tip: qsTr("Back")
                 onClicked: {
                     center.page = "main"
@@ -53,9 +53,9 @@ Item {
             }
 
             Rectangle {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                radius: 10
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                radius: 18
                 color: center.effectiveBtOn
                     ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.12)
                     : center.settings.controlColor
@@ -91,7 +91,7 @@ Item {
                     elide: Text.ElideRight
                     color: center.settings.popupSecondaryTextColor
                     font.family: center.settings.popupFont.family
-                    font.pixelSize: 11
+                    font.pixelSize: ControlBus.fs(11)
                     text: {
                         if (!center.effectiveBtOn)
                             return qsTr("Turned off")
@@ -111,18 +111,28 @@ Item {
                 enabled: bluetooth.radioOn && !bluetooth.busy
                 glyph: center.settings.icons.refresh
                 iconSize: 14
-                boxSize: 28
+                boxSize: 34
+                cornerRadius: 17
                 tip: qsTr("Scan devices")
                 onClicked: bluetooth.scan()
             }
 
             SbIconButton {
-                        theme: center.theme
-                glyph: center.settings.icons.settings
-                iconSize: 14
-                boxSize: 28
-                tip: qsTr("Bluetooth settings")
-                onClicked: center.openUrl("ms-settings:bluetooth")
+                id: btMore
+                theme: center.theme
+                glyph: "more_vert"
+                iconSize: 15
+                boxSize: 34
+                cornerRadius: 17
+                tip: qsTr("More")
+                onClicked: btMenu.openFrom(btMore)
+
+                SbMenu {
+                    id: btMenu
+                    theme: center.theme
+                    actions: [{ value: "settings", label: qsTr("Bluetooth settings"), icon: center.settings.icons.settings }]
+                    onPicked: center.openUrl("ms-settings:bluetooth")
+                }
             }
 
             SbPillSwitch {
@@ -166,7 +176,7 @@ Item {
                         theme: center.theme
                     text: center.settings.icons.warning
                     color: center.settings.errorColor
-                    font.pixelSize: 15
+                    font.pixelSize: 14
                 }
 
                 Text {
@@ -189,7 +199,7 @@ Item {
             Layout.bottomMargin: 2
             visible: bluetooth.radioOn && (bluetooth.devices.count + bluetooth.nearby.count) > 6
             height: 32
-            radius: 10
+            radius: 15
             color: center.settings.controlColor
             border.width: 1
             border.color: btSearchField.activeFocus
@@ -318,14 +328,14 @@ Item {
                     visible: !bluetooth.radioOn || !bluetooth.busy
                     width: btActionBtnLabel.implicitWidth + 28
                     height: 32
-                    radius: 16
+                    radius: 20
                     color: btActionBtnArea.containsMouse
                         ? Qt.alpha(center.settings.accentColor, 0.88)
                         : center.settings.accentColor
                     scale: btActionBtnArea.pressed ? 0.94 : 1
 
                     Behavior on scale {
-                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic }
                     }
 
                     Text {
@@ -374,6 +384,12 @@ Item {
             ColumnLayout {
                 id: btColumn
 
+                // Rises into place as the page slides in
+                transform: Translate {
+                    y: center.page === "bt" ? 0 : 14
+                    Behavior on y { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
+                }
+
                 x: 10
                 y: 8
                 width: Math.max(0, btScroll.width - 20)
@@ -385,7 +401,7 @@ Item {
                     Layout.topMargin: 2
                     Layout.leftMargin: 4
                     visible: bluetooth.connected.length > 0
-                    text: qsTr("CONNECTED")
+                    text: qsTr("Connected")
                     textFormat: Text.PlainText
                     color: center.settings.popupTertiaryTextColor
                     font: center.settings.popupMetaFont
@@ -412,10 +428,10 @@ Item {
                         Layout.fillWidth: true
                         visible: connected && matchesFilter
                         implicitHeight: btConnContent.implicitHeight + 18
-                        radius: 14
-                        color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.16 : 0.10)
+                        radius: 18
+                        color: center.settings.popupCardColor
                         border.width: 1
-                        border.color: Qt.alpha(center.settings.accentColor, 0.35)
+                        border.color: center.settings.popupCardBorderColor
 
                         RowLayout {
                             id: btConnContent
@@ -430,14 +446,14 @@ Item {
                             Rectangle {
                                 Layout.preferredWidth: 36
                                 Layout.preferredHeight: 36
-                                radius: 11
-                                color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.24 : 0.16)
+                                radius: 18
+                                color: center.settings.accentColor
 
                                 SbGlyph {
                         theme: center.theme
                                     anchors.centerIn: parent
                                     text: center.bluetoothKindIcon(btConnectedRow.kind)
-                                    color: center.settings.accentColor
+                                    color: center.settings.onAccentColor
                                     font.pixelSize: 18
                                 }
                             }
@@ -460,11 +476,12 @@ Item {
                                     spacing: 6
 
                                     Text {
+                                        Layout.fillWidth: true
                                         textFormat: Text.PlainText
                                         elide: Text.ElideRight
                                         color: center.settings.accentColor
                                         font.family: center.settings.popupFont.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                         text: btConnectedRow.isPending
                                             ? qsTr("Disconnecting…")
                                             : qsTr("Connected · %1").arg(center.bluetoothKindLabel(btConnectedRow.kind))
@@ -511,64 +528,86 @@ Item {
                                 }
                             }
 
-                            Rectangle {
-                                Layout.preferredWidth: btDiscLabel.implicitWidth + 18
-                                Layout.preferredHeight: 28
-                                radius: 14
-                                opacity: btConnectedRow.isPending ? 0.5 : 1
-                                color: btDiscArea.containsMouse && !btConnectedRow.isPending
-                                    ? center.settings.controlHoverColor
-                                    : center.settings.controlColor
-                                border.width: 1
-                                border.color: center.settings.controlBorderColor
-                                scale: btDiscArea.pressed && !btConnectedRow.isPending ? 0.94 : 1
+                            SbButton {
+                                theme: center.theme
+                                enabled: !btConnectedRow.isPending
+                                text: btConnectedRow.isPending ? qsTr("Working…") : qsTr("Disconnect")
+                                onClicked: bluetooth.disconnectDevice(btConnectedRow.address)
+                            }
+                        }
+                    }
+                }
 
-                                Behavior on scale {
-                                    NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
-                                }
+                // Paired and nearby share the space, one at a time
+                Rectangle {
+                    id: btTabs
+                    property int current: 0
 
-                                Text {
-                                    id: btDiscLabel
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.preferredHeight: 32
+                    radius: 15
+                    color: center.settings.popupCardColor
+                    border.width: 1
+                    border.color: center.settings.popupCardBorderColor
 
-                                    anchors.centerIn: parent
-                                    text: btConnectedRow.isPending ? qsTr("Working…") : qsTr("Disconnect")
-                                    color: center.settings.popupTextColor
-                                    font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
-                                }
+                    SbSlidingHighlight {
+                        x: 3 + btTabs.current * width
+                        y: 3
+                        width: (btTabs.width - 6) / 2
+                        height: 26
+                        radius: 12
+                        color: center.settings.accentColor
+                        border.width: 0
+                    }
+
+                    Row {
+                        x: 3
+                        y: 3
+                        Repeater {
+                            model: [qsTr("Paired"), qsTr("Nearby")]
+                            delegate: Text {
+                                required property string modelData
+                                required property int index
+                                width: (btTabs.width - 6) / 2
+                                height: 26
+                                text: modelData
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: btTabs.current === index ? center.settings.onAccentColor : center.settings.popupSecondaryTextColor
+                                font.family: center.settings.popupFont.family
+                                font.pixelSize: ControlBus.fs(11)
+                                font.weight: Font.DemiBold
 
                                 MouseArea {
-                                    id: btDiscArea
-
                                     anchors.fill: parent
-                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    enabled: !btConnectedRow.isPending
-                                    onClicked: bluetooth.disconnectDevice(btConnectedRow.address)
+                                    onClicked: btTabs.current = parent.index
                                 }
                             }
                         }
                     }
                 }
 
-                // Paired (disconnected) devices
-                Text {
+                SbEmptyState {
                     Layout.fillWidth: true
-                    Layout.topMargin: bluetooth.connected.length > 0 ? 6 : 2
-                    Layout.leftMargin: 4
-                    visible: bluetooth.devices.count > bluetooth.connected.length
-                    text: qsTr("PAIRED DEVICES")
-                    textFormat: Text.PlainText
-                    color: center.settings.popupTertiaryTextColor
-                    font: center.settings.popupMetaFont
+                    Layout.topMargin: 18
+                    visible: btTabs.current === 0 ? bluetooth.devices.count <= bluetooth.connected.length : bluetooth.nearby.count === 0
+                    glyph: center.settings.icons.bluetooth
+                    title: btTabs.current === 0 ? qsTr("No other paired devices") : qsTr("No devices nearby. Put one in pairing mode and scan.")
+                    color: center.settings.popupSecondaryTextColor
                 }
+
+                // Paired (disconnected) devices
+                
 
                 Repeater {
                     model: bluetooth.devices
 
                     delegate: Rectangle {
                         id: btRow
+
+                        NumberAnimation on opacity { from: 0; to: 1; duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
 
                         required property string address
                         required property string name
@@ -583,9 +622,9 @@ Item {
                             || name.toLowerCase().indexOf(center.btFilter.trim().toLowerCase()) !== -1
 
                         Layout.fillWidth: true
-                        visible: !connected && matchesFilter
+                        visible: btTabs.current === 0 && !connected && matchesFilter
                         implicitHeight: btPairedContent.implicitHeight + 14
-                        radius: 12
+                        radius: 18
                         color: btArea.containsMouse
                             ? center.settings.popupHoverColor
                             : center.settings.popupCardColor
@@ -595,7 +634,7 @@ Item {
                             : center.settings.popupCardBorderColor
 
                         Behavior on color {
-                            ColorAnimation { duration: 150 }
+                            ColorAnimation { duration: ControlBus.ms(150) }
                         }
 
                         MouseArea {
@@ -626,7 +665,7 @@ Item {
                             Rectangle {
                                 Layout.preferredWidth: 32
                                 Layout.preferredHeight: 32
-                                radius: 10
+                                radius: 15
                                 color: center.settings.controlColor
 
                                 SbGlyph {
@@ -649,7 +688,7 @@ Item {
                                     elide: Text.ElideRight
                                     color: btRow.isPending ? center.settings.accentColor : center.settings.popupTextColor
                                     font.family: center.settings.popupFont.family
-                                    font.pixelSize: 13
+                                    font.pixelSize: ControlBus.fs(13)
                                     font.weight: Font.Medium
                                 }
 
@@ -659,7 +698,7 @@ Item {
                                     elide: Text.ElideRight
                                     color: btRow.isPending ? center.settings.accentColor : center.settings.popupTertiaryTextColor
                                     font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     text: btRow.isPending
                                         ? qsTr("Connecting…")
                                         : center.bluetoothKindLabel(btRow.kind)
@@ -692,7 +731,7 @@ Item {
                                             ? center.settings.onAccentColor
                                             : center.settings.popupSecondaryTextColor
                                     font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     font.weight: Font.Medium
                                 }
                             }
@@ -701,22 +740,15 @@ Item {
                 }
 
                 // Nearby (unpaired) devices
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: bluetooth.devices.count > 0 ? 6 : 2
-                    Layout.leftMargin: 4
-                    visible: bluetooth.nearby.count > 0
-                    text: qsTr("NEARBY DEVICES")
-                    textFormat: Text.PlainText
-                    color: center.settings.popupTertiaryTextColor
-                    font: center.settings.popupMetaFont
-                }
+                
 
                 Repeater {
                     model: bluetooth.nearby
 
                     delegate: Rectangle {
                         id: nearbyRow
+
+                        NumberAnimation on opacity { from: 0; to: 1; duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
 
                         required property string address
                         required property string name
@@ -732,9 +764,9 @@ Item {
                             || displayName.toLowerCase().indexOf(center.btFilter.trim().toLowerCase()) !== -1
 
                         Layout.fillWidth: true
-                        visible: matchesFilter
+                        visible: btTabs.current === 1 && matchesFilter
                         implicitHeight: btNearbyContent.implicitHeight + 14
-                        radius: 12
+                        radius: 18
                         color: nearbyArea.containsMouse
                             ? center.settings.popupHoverColor
                             : center.settings.popupCardColor
@@ -744,7 +776,7 @@ Item {
                             : center.settings.popupCardBorderColor
 
                         Behavior on color {
-                            ColorAnimation { duration: 150 }
+                            ColorAnimation { duration: ControlBus.ms(150) }
                         }
 
                         MouseArea {
@@ -775,7 +807,7 @@ Item {
                             Rectangle {
                                 Layout.preferredWidth: 32
                                 Layout.preferredHeight: 32
-                                radius: 10
+                                radius: 15
                                 color: center.settings.controlColor
 
                                 SbGlyph {
@@ -798,7 +830,7 @@ Item {
                                     elide: Text.ElideRight
                                     color: nearbyRow.isPending ? center.settings.accentColor : center.settings.popupTextColor
                                     font.family: center.settings.popupFont.family
-                                    font.pixelSize: 13
+                                    font.pixelSize: ControlBus.fs(13)
                                     font.weight: Font.Medium
                                 }
 
@@ -808,7 +840,7 @@ Item {
                                     elide: Text.ElideRight
                                     color: nearbyRow.isPending ? center.settings.accentColor : center.settings.popupTertiaryTextColor
                                     font.family: center.settings.popupFont.family
-                                    font.pixelSize: 11
+                                    font.pixelSize: ControlBus.fs(11)
                                     text: nearbyRow.isPending
                                         ? qsTr("Pairing…")
                                         : qsTr("Ready to pair · %1").arg(center.bluetoothKindLabel(nearbyRow.kind))
@@ -853,7 +885,7 @@ Item {
                                                 ? center.settings.onAccentColor
                                                 : center.settings.popupSecondaryTextColor
                                         font.family: center.settings.popupFont.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                         font.weight: Font.Medium
                                     }
                                 }

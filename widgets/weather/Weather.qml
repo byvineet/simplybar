@@ -24,7 +24,7 @@ Item {
     property string locationId: "weather"
     // metric or imperial
     property string units: ControlBus.weatherUnits
-    property int iconSize: 16
+    property int iconSize: theme.bar.iconFont.pixelSize
     property bool showLocation: ControlBus.weatherShowLocation
 
     property color textColor: theme.colors.text
@@ -59,8 +59,12 @@ Item {
     readonly property bool isStaleData: effectiveReady && (isOfflineState || isServiceErrorState || (useCustomCity && customStale))
     readonly property string effectiveCondition: useCustomCity ? customCondition : forecast.condition
     readonly property var values: useCustomCity ? customValues : forecast.values
-    readonly property var effectiveHourly: useCustomCity ? customHourly : (forecast.hourly ?? forecast.values.hourly ?? [])
-    readonly property var effectiveDays: useCustomCity ? customDays : (forecast.days ?? forecast.daily ?? forecast.forecast ?? [])
+    readonly property var effectiveHourly: useCustomCity ? customHourly : forecast.upcoming.slice(0, 8).map(hour => ({
+        temp: hour.temperatureText.replace(/[CF]$/, ""),
+        condition: hour.condition,
+        time: hour.timeText
+    }))
+    readonly property var effectiveDays: useCustomCity ? customDays : forecast.days
 
     function formatHourLabel(raw: string, idx: int): string {
         if (idx === 0)
@@ -400,7 +404,8 @@ Item {
         onTriggered: root.fetchCustomWeather()
     }
 
-    Hotkey {
+    SbHotkey {
+        action: "weatherHotkey"
         keys: ControlBus.weatherEnabled ? ControlBus.weatherHotkey.trim() : ""
         onActivated: weatherDrawer.toggle()
     }
@@ -431,60 +436,6 @@ Item {
                 root.customError = qsTr("An internet connection is required to retrieve weather information.")
             }
         }
-    }
-
-    // A small pill of one reading — humidity, wind, the day's low or high
-    component WeatherChip: Rectangle {
-        id: chip
-
-        required property string icon
-        required property string label
-        required property string value
-
-        Layout.fillWidth: true
-        Layout.preferredHeight: 44
-        radius: 12
-        color: root.cardColor
-        border.width: 1
-        border.color: root.cardBorderColor
-
-        Row {
-            anchors.centerIn: parent
-            spacing: 8
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.icon
-                textFormat: Text.PlainText
-                color: root.accentColor
-                font.family: root.theme.popup.iconFont.family
-                font.pixelSize: 16
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.value
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, 86)
-                color: root.textColor
-                font.family: root.theme.popup.font.family
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: chip.label
-                textFormat: Text.PlainText
-                color: root.tertiaryColor
-                font.family: root.theme.popup.font.family
-                font.pixelSize: 11
-            }
-        }
-
-        Behavior on color { ColorAnimation { duration: 150 } }
-
     }
 
     // Material Symbols Rounded ligatures by condition — the theme's icon font
@@ -542,6 +493,7 @@ Item {
             spacing: 6
 
             Text {
+                visible: ControlBus.prefs.weatherIcon
                 anchors.verticalCenter: parent.verticalCenter
                 text: {
                     if (!root.effectiveHasLocation)
@@ -560,6 +512,8 @@ Item {
                         return root.theme.colors.warning
                     if (root.isServiceErrorState)
                         return root.theme.colors.critical
+                    if (ControlBus.prefs.weatherAccentIcon)
+                        return root.theme.colors.accent
                     return root.effectiveReady ? root.textColor : root.secondaryColor
                 }
                 font.family: root.theme.bar.iconFont.family
@@ -567,7 +521,7 @@ Item {
                 font.variableAxes: root.theme.bar.iconFont.variableAxes
                 font.pixelSize: root.iconSize
 
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
             }
 
             Text {
@@ -584,6 +538,7 @@ Item {
             }
 
             Text {
+                visible: ControlBus.prefs.weatherTemp || !root.effectiveReady
                 anchors.verticalCenter: parent.verticalCenter
                 text: {
                     if (!root.effectiveHasLocation)
@@ -592,8 +547,12 @@ Item {
                         return qsTr("No internet")
                     if (root.isServiceErrorState && !root.effectiveReady)
                         return qsTr("Unavailable")
-                    if (root.effectiveReady)
-                        return values.temp || "—"
+                    if (root.effectiveReady) {
+                        // YASB's temperatures already end in C or F; a custom city's don't
+                        const degrees = String(values.temp || "").replace(/[CF]$/, "")
+                        return degrees === "" ? "—"
+                            : degrees + (ControlBus.prefs.weatherUnitLetter ? (ControlBus.weatherUnits === "imperial" ? "F" : "C") : "")
+                    }
                     return "…"
                 }
                 textFormat: Text.PlainText
@@ -605,7 +564,7 @@ Item {
                 font.weight: root.effectiveReady && !root.isOfflineState ? Font.DemiBold : Font.Medium
                 font.letterSpacing: root.theme.bar.font.letterSpacing
 
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
             }
         }
 
@@ -639,7 +598,7 @@ Item {
                     : qsTr("Click to choose your city")
                 color: root.secondaryColor
                 font.family: root.theme.popup.font.family
-                font.pixelSize: 12
+                font.pixelSize: ControlBus.fs(12)
             }
 
             Rectangle {
@@ -653,7 +612,7 @@ Item {
                 border.width: weatherNoticeMouse.containsMouse && root.canRetryNow ? 1 : 0
                 border.color: root.theme.colors.cardBorder
 
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
 
                 RowLayout {
                     id: weatherErrorRow
@@ -692,7 +651,7 @@ Item {
                                 : (root.isServiceErrorState ? qsTr("Weather unavailable") : qsTr("Loading weather…"))
                             color: root.textColor
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 13
+                            font.pixelSize: ControlBus.fs(13)
                             font.weight: Font.DemiBold
                         }
 
@@ -707,7 +666,7 @@ Item {
                                     : qsTr("Retrieving latest forecast…"))
                             color: root.secondaryColor
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 10
+                            font.pixelSize: ControlBus.fs(10)
                         }
                     }
                 }
@@ -744,7 +703,7 @@ Item {
                             : qsTr("Weather service unavailable · Cached data")
                 color: root.theme.colors.warning
                 font.family: root.theme.popup.font.family
-                font.pixelSize: 10
+                font.pixelSize: ControlBus.fs(10)
                 font.weight: Font.Medium
             }
 
@@ -772,7 +731,7 @@ Item {
                         text: values.temp || ""
                         color: root.textColor
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 22
+                        font.pixelSize: ControlBus.fs(22)
                         font.weight: Font.DemiBold
                     }
 
@@ -781,7 +740,7 @@ Item {
                         elide: Text.ElideRight
                         color: root.secondaryColor
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                     }
                 }
 
@@ -793,7 +752,7 @@ Item {
                     text: qsTr("Feels %1").arg(values.feelslike || "—")
                     color: root.tertiaryColor
                     font.family: root.theme.popup.font.family
-                    font.pixelSize: 11
+                    font.pixelSize: ControlBus.fs(11)
                 }
             }
 
@@ -805,7 +764,7 @@ Item {
                 elide: Text.ElideRight
                 color: root.tertiaryColor
                 font.family: root.theme.popup.font.family
-                font.pixelSize: 10
+                font.pixelSize: ControlBus.fs(10)
             }
 
         }
@@ -827,6 +786,15 @@ Item {
             property bool searchingCity: false
             property string cityError: ""
             property var cityResults: []
+
+            Timer {
+                interval: 12000
+                running: drawerBody.searchingCity
+                onTriggered: {
+                    drawerBody.searchingCity = false
+                    drawerBody.cityError = qsTr("Unable to reach location service.")
+                }
+            }
 
             function searchCityInline(query: string) {
                 const trimmed = (query || "").trim()
@@ -909,7 +877,7 @@ Item {
                     text: root.effectiveHasLocation ? (values.location || qsTr("Weather")) : qsTr("No location set")
                     color: root.textColor
                     font.family: root.theme.popup.font.family
-                    font.pixelSize: 13
+                    font.pixelSize: ControlBus.fs(13)
                     font.weight: Font.DemiBold
                 }
 
@@ -927,7 +895,7 @@ Item {
                         text: drawerBody.editingCity ? qsTr("Done") : qsTr("Change City")
                         color: root.textColor
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                         font.weight: Font.Medium
                     }
 
@@ -1044,7 +1012,7 @@ Item {
                                 placeholderTextColor: root.tertiaryColor
                                 color: root.textColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 12
+                                font.pixelSize: ControlBus.fs(12)
                                 onAccepted: drawerBody.searchCityInline(text)
                             }
                         }
@@ -1060,7 +1028,7 @@ Item {
                                 text: drawerBody.searchingCity ? "…" : qsTr("Search")
                                 color: root.theme.colors.textOnAccent
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 11
+                                font.pixelSize: ControlBus.fs(11)
                                 font.weight: Font.DemiBold
                             }
 
@@ -1077,7 +1045,7 @@ Item {
                         text: drawerBody.cityError
                         color: root.theme.colors.warning
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                     }
 
                     Repeater {
@@ -1086,7 +1054,7 @@ Item {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 30
-                            radius: 7
+                            radius: 8
                             color: crMouse.containsMouse ? root.theme.colors.controlHover : "transparent"
 
                             Text {
@@ -1096,7 +1064,7 @@ Item {
                                 text: modelData.label
                                 color: root.textColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 12
+                                font.pixelSize: ControlBus.fs(12)
                             }
 
                             MouseArea {
@@ -1184,7 +1152,7 @@ Item {
                             }
                             color: root.textColor
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 12
+                            font.pixelSize: ControlBus.fs(12)
                             font.weight: Font.DemiBold
                         }
 
@@ -1200,7 +1168,7 @@ Item {
                             }
                             color: root.secondaryColor
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 11
+                            font.pixelSize: ControlBus.fs(11)
                         }
                     }
 
@@ -1217,7 +1185,7 @@ Item {
                             text: qsTr("Retry")
                             color: root.theme.colors.textOnAccent
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 11
+                            font.pixelSize: ControlBus.fs(11)
                             font.weight: Font.DemiBold
                         }
 
@@ -1236,33 +1204,20 @@ Item {
             Rectangle {
                 visible: !root.effectiveHasLocation
                 Layout.fillWidth: true
-                implicitHeight: 64
+                implicitHeight: 76
                 radius: 14
                 color: root.cardColor
                 border.width: 1
                 border.color: root.cardBorderColor
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 10
-
-                    Text {
-                        text: "location_searching"
-                        color: root.accentColor
-                        font.family: root.theme.popup.iconFont.family
-                        font.pixelSize: 22
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("No weather location configured. Search and select your city above to load the forecast.")
-                        color: root.secondaryColor
-                        font.family: root.theme.popup.font.family
-                        font.pixelSize: 11
-                    }
-                }
+SbEmptyState {
+ anchors.centerIn: parent
+ width: parent.width - 24
+ glyph: "location_searching"
+ iconSize: 20
+ title: qsTr("No weather location yet. Search for your city above.")
+ color: root.secondaryColor
+}
             }
 
             // Top row: Hero card (left) + 2x3 Metrics card (right)
@@ -1307,7 +1262,7 @@ Item {
                                 text: root.effectiveReady ? (values.temp || "—") : (root.effectiveHasLocation ? "…" : qsTr("Set location"))
                                 color: root.textColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 26
+                                font.pixelSize: ControlBus.fs(26)
                                 font.weight: Font.DemiBold
                             }
 
@@ -1318,7 +1273,7 @@ Item {
                                 text: values.condition_text || ""
                                 color: root.textColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 12
+                                font.pixelSize: ControlBus.fs(12)
                                 font.weight: Font.Medium
                             }
 
@@ -1329,7 +1284,7 @@ Item {
                                 text: qsTr("Feels %1 · %2 / %3").arg(values.feelslike || "—").arg(values.max_temp || "—").arg(values.min_temp || "—")
                                 color: root.tertiaryColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 10
+                                font.pixelSize: ControlBus.fs(10)
                             }
                         }
                     }
@@ -1357,7 +1312,7 @@ Item {
                             model: [
                                 { icon: "humidity_percentage", val: values.humidity || "—", lbl: qsTr("Humidity") },
                                 { icon: "air", val: values.wind || "—", lbl: qsTr("Wind") },
-                                { icon: "water_drop", val: values.chance_of_rain ?? values.precip ?? values.rain ?? "—", lbl: qsTr("Rain") },
+                                { icon: "water_drop", val: values.chance_of_rain ?? values.precipitation_probability ?? "—", lbl: qsTr("Rain") },
                                 { icon: "wb_sunny", val: values.uv ?? values.pressure ?? "—", lbl: values.uv !== undefined ? qsTr("UV") : qsTr("Pressure") },
                                 { icon: "wb_twilight", val: values.sunrise ?? values.min_temp ?? "—", lbl: values.sunrise !== undefined ? qsTr("Sunrise") : qsTr("Low") },
                                 { icon: "bedtime", val: values.sunset ?? values.max_temp ?? "—", lbl: values.sunset !== undefined ? qsTr("Sunset") : qsTr("High") }
@@ -1395,7 +1350,7 @@ Item {
                                         text: String(metricItem.modelData.val)
                                         color: root.textColor
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                         font.weight: Font.DemiBold
                                     }
 
@@ -1405,7 +1360,7 @@ Item {
                                         text: metricItem.modelData.lbl
                                         color: root.tertiaryColor
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 9
+                                        font.pixelSize: ControlBus.fs(10)
                                     }
                                 }
                             }
@@ -1435,7 +1390,7 @@ Item {
                         text: qsTr("Next hours")
                         color: root.textColor
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                         font.weight: Font.DemiBold
                     }
 
@@ -1459,7 +1414,7 @@ Item {
                                     text: String(hourCol.modelData.temp ?? hourCol.modelData.temperature ?? "")
                                     color: root.textColor
                                     font.family: root.theme.popup.font.family
-                                    font.pixelSize: 10
+                                    font.pixelSize: ControlBus.fs(10)
                                     font.weight: Font.DemiBold
                                 }
 
@@ -1468,7 +1423,7 @@ Item {
                                     text: root.glyph(hourCol.modelData.condition ?? "default")
                                     color: root.accentColor
                                     font.family: root.theme.popup.iconFont.family
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                 }
 
                                 Text {
@@ -1476,7 +1431,7 @@ Item {
                                     text: root.formatHourLabel(String(hourCol.modelData.time ?? hourCol.modelData.hour ?? hourCol.modelData.label ?? ""), hourCol.index)
                                     color: root.tertiaryColor
                                     font.family: root.theme.popup.font.family
-                                    font.pixelSize: 9
+                                    font.pixelSize: ControlBus.fs(10)
                                 }
                             }
                         }
@@ -1577,7 +1532,7 @@ Item {
                                 }
                                 color: root.secondaryColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 10
+                                font.pixelSize: ControlBus.fs(10)
                                 font.weight: Font.Medium
                             }
 
@@ -1598,7 +1553,7 @@ Item {
                                 }
                                 color: root.textColor
                                 font.family: root.theme.popup.font.family
-                                font.pixelSize: 10
+                                font.pixelSize: ControlBus.fs(10)
                                 font.weight: Font.DemiBold
                             }
 

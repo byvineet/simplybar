@@ -10,7 +10,7 @@ Theme {
         accent: system.accent
         success: dark ? "#4ADE80" : "#16A34A"
         warning: dark ? "#FBBF24" : "#D97706"
-        critical: dark ? "#FB7185" : "#E11D48"
+        critical: dark ? '#ce0220' : "#E11D48"
 
         // High-legibility text hierarchy
         text: dark ? "#F8FAFC" : Qt.alpha("#0F172A", 0.95)

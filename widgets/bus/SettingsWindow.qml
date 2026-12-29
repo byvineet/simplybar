@@ -15,10 +15,8 @@ Window {
     property bool autostartEnabled: false
     property bool autostartBusy: false
     property string statusBanner: ""
-    property string expandedWidget: ""
     property string timeZoneInput: ""
     property string timeZoneLabelInput: ""
-    property string countryCodeInput: ""
     property bool closing: false
     property real animProgress: 0
 
@@ -27,17 +25,365 @@ Window {
     property string searchError: ""
     property var searchResults: []
 
+    property string searchText: ""
+    property int hitIndex: 0
+    onSearchTextChanged: hitIndex = 0
+    // key = a setting that can be switched straight from the results
+    readonly property var pages: ({
+        barlayout: [
+        { icon: "rounded_corner", title: qsTr("Shape"), summary: qsTr("Outline, corners and top edge"), custom: "", rows: [
+            { k: "barShowBorder", l: qsTr("Outline border"), h: qsTr("A thin border around the bar.") },
+            { k: "barRadius", l: qsTr("Corner roundness"), h: "", t: "slider", from: 8, to: 24, step: 1, u: "px" },
+            { k: "barRailHeight", l: qsTr("Top edge strip"), h: qsTr("Floating removes it."), t: "slider", from: 0, to: 8, step: 1, u: "px", zero: qsTr("Floating") } ] },
+        { icon: "width", title: qsTr("Spacing"), summary: qsTr("Room around and between widgets"), custom: "", rows: [
+            { k: "barSpacing", l: qsTr("Gap between widgets"), h: "", t: "slider", from: 2, to: 16, step: 1, u: "px" },
+            { k: "barPadding", l: qsTr("Side padding"), h: qsTr("Inside both ends of the bar."), t: "slider", from: 4, to: 24, step: 1, u: "px" } ] },
+        { icon: "drag_indicator", title: qsTr("Widgets and edges"), summary: qsTr("Drag widgets to place, group or remove them"), custom: "arrange", rows: [
+            { k: "edgeHandles", l: qsTr("Edge lines"), h: qsTr("Marks each edge drawer. Hover and click work without it.") } ] } ],
+        controlcenter: [
+        { icon: "aspect_ratio", title: qsTr("Size and layout"), summary: qsTr("Panel size, spacing and tiles"), custom: "", rows: [
+            { k: "ccDensity", l: qsTr("Density"), h: qsTr("Compact fits more on screen."), c: [{ value: "compact", label: qsTr("Compact") }, { value: "comfortable", label: qsTr("Comfortable") }] },
+            { k: "ccTileSize", l: qsTr("Quick tile size"), h: "", c: [{ value: "small", label: qsTr("Small") }, { value: "medium", label: qsTr("Medium") }, { value: "large", label: qsTr("Large") }] },
+            { k: "controlCenterWidth", l: qsTr("Width"), h: "", t: "slider", from: 320, to: 440, step: 10, u: "px" },
+            { k: "controlCenterHeight", l: qsTr("Height"), h: "", t: "slider", from: 360, to: 1080, step: 20, u: "px", auto: qsTr("Auto"), rest: 720 } ] },
+        { icon: "open_with", title: qsTr("Opening and shortcut"), summary: qsTr("How the panel opens and closes"), custom: "", rows: [
+            { k: "controlCenterHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" },
+            { k: "controlCenterOpenOnHover", l: qsTr("Open on right-edge hover"), h: qsTr("When the pointer touches the edge.") },
+            { k: "controlCenterEdgeScreen", l: qsTr("Edge trigger screen"), h: qsTr("Which monitors respond."), c: [{ value: "all", label: qsTr("All") }, { value: "primary", label: qsTr("Primary") }, { value: "none", label: qsTr("None") }] },
+            { k: "controlCenterStayOpen", l: qsTr("Keep open on outside click"), h: qsTr("Stays until you close it.") } ] },
+        { icon: "view_agenda", title: qsTr("Sound and display"), summary: qsTr("Sliders and device pickers"), custom: "", rows: [
+            { k: "ccSliderStyle", l: qsTr("Slider style"), h: qsTr("Brightness and volume."), c: [{ value: "vertical", label: qsTr("Vertical") }, { value: "horizontal", label: qsTr("Horizontal") }] },
+            { k: "controlCenterSourceSelector", l: qsTr("Audio and display picker"), h: qsTr("Choose the output device and display.") } ] },
+        { icon: "view_agenda", title: qsTr("Sections"), summary: qsTr("Switch on or off, drag to reorder"), custom: "panel", rows: [] },
+        { icon: "smart_button", title: qsTr("Header buttons"), summary: qsTr("Up to four buttons beside your name"), custom: "header", rows: [] },
+        { icon: "account_circle", title: qsTr("Profile header"), summary: qsTr("Your Windows account at the top"), custom: "", rows: [
+            { k: "controlCenterShowUserCard", l: qsTr("Show profile header"), h: "" },
+            { k: "controlCenterShowUserAvatar", l: qsTr("Picture"), h: qsTr("Your Windows picture."), dep: "controlCenterShowUserCard" },
+            { k: "controlCenterShowUserName", l: qsTr("Account name"), h: qsTr("Your Windows name."), dep: "controlCenterShowUserCard" },
+            { k: "ccHeaderText", l: qsTr("Line under your name"), h: "", c: [{ value: "date", label: qsTr("Date") }, { value: "email", label: qsTr("Email") }, { value: "custom", label: qsTr("Custom") }, { value: "none", label: qsTr("None") }], dep: "controlCenterShowUserCard" },
+            { k: "ccHeaderCustom", l: qsTr("Your text"), h: qsTr("Press Enter to save."), t: "text", dep: "ccHeaderText", eq: "custom" } ] },
+        { icon: "grid_view", title: qsTr("Quick tiles"), summary: qsTr("Choose and reorder tiles"), custom: "tiles", rows: [] },
+        { icon: "music_note", title: qsTr("Media player"), summary: qsTr("Now-playing card in Control Center"), custom: "", rows: [
+            { k: "ccMediaStyle", l: qsTr("Style"), h: qsTr("Cover uses the artwork as the background."), c: [{ value: "compact", label: qsTr("Compact") }, { value: "card", label: qsTr("Card") }, { value: "cover", label: qsTr("Cover") }], dep: "ccShowMedia" },
+            { k: "ccMediaAccent", l: qsTr("Album color"), h: qsTr("Tint the controls from the artwork."), dep: "ccShowMedia" },
+            { k: "ccMediaProgress", l: qsTr("Progress bar"), h: qsTr("Click or drag it to seek."), dep: "ccShowMedia" },
+            { k: "ccMediaTimes", l: qsTr("Track times"), h: qsTr("Elapsed and total, in Card and Cover styles."), dep: "ccShowMedia" },
+            { k: "ccMediaArtwork", l: qsTr("Album artwork"), h: qsTr("Show cover art thumbnail."), dep: "ccShowMedia" },
+            { k: "ccMediaArtist", l: qsTr("Artist name"), h: qsTr("Show the artist below the title."), dep: "ccShowMedia" },
+            { k: "ccMediaControls", l: qsTr("Playback buttons"), h: qsTr("Previous, play/pause, and next."), dep: "ccShowMedia" },
+            { k: "ccMediaHideEmpty", l: qsTr("Hide when nothing plays"), h: qsTr("Collapse the card when no media session is active."), dep: "ccShowMedia" } ] },
+        { icon: "notifications", title: qsTr("Notifications"), summary: qsTr("Do not disturb, limit and muted apps"), custom: "muted", rows: [
+            { k: "controlCenterDndMode", l: qsTr("Do not disturb"), h: qsTr("What still gets through."), c: [{ value: "priority", label: qsTr("Priority") }, { value: "alarms", label: qsTr("Alarms") }] },
+            { k: "controlCenterMaxNotifs", l: qsTr("Visible notifications"), h: "", t: "slider", from: 5, to: 50, step: 5, u: "", auto: qsTr("All"), rest: 50 } ] } ],
+        clock: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "clockAccentTime", l: qsTr("Accent time"), h: qsTr("Draw the time in your accent color.") },
+            { k: "clockDisplay", l: qsTr("Bar shows"), h: qsTr("Date, time or both."), c: [{ value: "both", label: qsTr("Both") }, { value: "date", label: qsTr("Date") }, { value: "time", label: qsTr("Time") }] },
+            { k: "clockDateStyle", l: qsTr("Date style"), h: qsTr("How the date is written."), c: [{ value: "ddd, d MMM", label: qsTr("Sat, 2 Jan") }, { value: "d MMM", label: qsTr("2 Jan") }, { value: "dd/MM/yyyy", label: qsTr("02/01/2027") }, { value: "dddd", label: qsTr("Weekday") }] },
+            { k: "clock24Hour", l: qsTr("Time format"), h: qsTr("How hours are written."), c: [{ value: true, label: qsTr("24-hour") }, { value: false, label: qsTr("12-hour") }] },
+            { k: "clockSeconds", l: qsTr("Seconds"), h: qsTr("Count seconds on the bar.") },
+            { k: "clockShowIcon", l: qsTr("Clock icon"), h: qsTr("A small icon before the date.") },
+            { k: "clockSeparator", l: qsTr("Separator dot"), h: qsTr("Shown when both date and time are on.") },
+            { k: "clockShowTimer", l: qsTr("Focus timer"), h: qsTr("Show active Pomodoro, timer, or stopwatch next to the clock.") } ] },
+        { icon: "calendar_month", title: qsTr("Calendar"), summary: qsTr("Week start, holidays and upcoming events"), custom: "", rows: [
+            { k: "calendarFirstDayOfWeek", l: qsTr("Week starts on"), h: qsTr("The first column of the calendar."), c: [{ value: -1, label: qsTr("Auto") }, { value: 0, label: qsTr("Sunday") }, { value: 1, label: qsTr("Monday") }] },
+            { k: "calendarShowWeekNumbers", l: qsTr("Week numbers"), h: qsTr("Number each week.") },
+            { k: "calendarShowUpcomingEvents", l: qsTr("Upcoming events"), h: qsTr("Listed below the calendar.") },
+            { k: "calendarShowPublicHolidays", l: qsTr("Public holidays"), h: qsTr("Highlight them in the calendar.") },
+            { k: "calendarCountryCode", l: qsTr("Holiday country"), h: qsTr("Two letters, such as IN or US."), t: "text" } ] },
+        { icon: "public", title: qsTr("World clocks"), summary: qsTr("Extra time zones in the calendar popup"), custom: "zones", rows: [
+             ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "clockHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" } ] } ],
+        weather: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "weatherAccentIcon", l: qsTr("Accent icon"), h: qsTr("Color the condition icon.") },
+            { k: "weatherIcon", l: qsTr("Condition icon"), h: qsTr("Sun, cloud or rain symbol.") },
+            { k: "weatherTemp", l: qsTr("Temperature"), h: qsTr("The current temperature.") },
+            { k: "weatherUnitLetter", l: qsTr("Unit letter"), h: qsTr("Add C or F after the degrees.") },
+            { k: "weatherShowLocation", l: qsTr("City name"), h: qsTr("Next to the temperature.") } ] },
+        { icon: "location_on", title: qsTr("Location and units"), summary: qsTr("City and temperature scale"), custom: "city", rows: [
+            { k: "weatherUnits", l: qsTr("Units"), h: qsTr("Temperature scale."), c: [{ value: "metric", label: qsTr("Celsius") }, { value: "imperial", label: qsTr("Fahrenheit") }] } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "weatherHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" } ] } ],
+        media: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "mediaRing", l: qsTr("Progress ring"), h: qsTr("Playback position around the artwork.") },
+            { k: "mediaArtwork", l: qsTr("Artwork"), h: qsTr("Includes the progress ring.") },
+            { k: "mediaTitle", l: qsTr("Track title"), h: qsTr("The current song or video.") },
+            { k: "mediaArtist", l: qsTr("Artist name"), h: qsTr("Shown after the title.") },
+            { k: "mediaTitleWidth", l: qsTr("Title width"), h: qsTr("Longer titles scroll."), c: [{ value: 100, label: qsTr("Short") }, { value: 150, label: qsTr("Medium") }, { value: 230, label: qsTr("Long") }] },
+            { k: "mediaHidePaused", l: qsTr("Hide when paused"), h: qsTr("Only show while playing.") } ] },
+        { icon: "palette", title: qsTr("Colors and visualizer"), summary: qsTr("Popup appearance"), custom: "", rows: [
+            { k: "mediaDynamicAccent", l: qsTr("Album accent"), h: qsTr("Take the accent from artwork.") },
+            { k: "mediaShowDepthColor", l: qsTr("Color backdrop"), h: qsTr("Soft album gradient in the popup.") },
+            { k: "mediaVisualizerPreset", l: qsTr("Visualizer"), h: qsTr("Style in the popup."), c: [{ value: "bars", label: qsTr("Bars") }, { value: "mirror", label: qsTr("Mirror") }, { value: "waves", label: qsTr("Waves") }, { value: "dots", label: qsTr("Dots") }, { value: "none", label: qsTr("None") }] },
+            { k: "mediaVisualizerSensitivity", l: qsTr("Sensitivity"), h: qsTr("How strongly it moves."), t: "slider", from: 20, to: 150, step: 2, u: "%" } ] },
+        { icon: "lyrics", title: qsTr("Lyrics"), summary: qsTr("Synced lyrics in the player"), custom: "", rows: [
+            { k: "mediaShowLyrics", l: qsTr("Synced lyrics"), h: qsTr("Show lyric controls.") },
+            { k: "mediaLyricsLayout", l: qsTr("Layout"), h: qsTr("Where lyrics appear."), c: [{ value: "horizontal", label: qsTr("Horizontal") }, { value: "vertical", label: qsTr("Vertical") }] },
+            { k: "mediaLyricsOffsetMs", l: qsTr("Lyric offset"), h: qsTr("Fix early or late lines."), t: "slider", from: -1000, to: 1000, step: 50, u: "offset" } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "mediaHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes the player."), t: "hotkey" } ] } ],
+        workspaces: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "ksLabel", l: qsTr("Workspace label"), h: qsTr("How each one is marked."), c: [{ value: "number", label: qsTr("Number") }, { value: "name", label: qsTr("Name") }, { value: "dot", label: qsTr("Dot") }] },
+            { k: "ksHideEmpty", l: qsTr("Hide empty workspaces"), h: qsTr("Keep the active one.") },
+            { k: "ksIcons", l: qsTr("App icons"), h: qsTr("Icons of open windows.") },
+            { k: "ksIconSize", l: qsTr("Icon size"), h: "", c: [{ value: 12, label: qsTr("Small") }, { value: 14, label: qsTr("Medium") }, { value: 18, label: qsTr("Large") }] },
+            { k: "ksMaxIcons", l: qsTr("Icons per workspace"), h: "", c: [{ value: 2, label: qsTr("2") }, { value: 4, label: qsTr("4") }, { value: 0, label: qsTr("All") }] } ] },
+        { icon: "tune", title: qsTr("Behavior"), summary: qsTr("Backend, scrolling and layout switcher"), custom: "", rows: [
+            { k: "wmBackend", l: qsTr("Window manager"), h: qsTr("Auto uses Komorebi when running, otherwise YASB's native GlazeWM widget."), c: [{ value: "auto", label: qsTr("Auto") }, { value: "komorebi", label: qsTr("Komorebi") }, { value: "glazewm", label: qsTr("GlazeWM") }] },
+            { k: "ksHideOffline", l: qsTr("Hide when WM is off"), h: qsTr("Returns when Komorebi or GlazeWM starts.") },
+            { k: "ksScroll", l: qsTr("Scroll to switch"), h: qsTr("Use the mouse wheel.") },
+            { k: "ksReverse", l: qsTr("Reverse scroll"), h: "" },
+            { k: "ksLayoutButton", l: qsTr("Layout switcher button"), h: qsTr("Komorebi layouts, or GlazeWM tiling direction.") } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "workspacesHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Komorebi: layout list. GlazeWM: flips tiling direction."), t: "hotkey" } ] } ],
+        systray: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("Icon size and tray layout"), custom: "", rows: [
+            { k: "trayIconSize", l: qsTr("Icon size"), h: "", c: [{ value: 0, label: qsTr("Default") }, { value: 14, label: qsTr("Small") }, { value: 18, label: qsTr("Medium") }, { value: 22, label: qsTr("Large") }] },
+            { k: "trayPerRow", l: qsTr("Icons per row"), h: qsTr("In the overflow tray."), c: [{ value: 4, label: qsTr("4") }, { value: 5, label: qsTr("5") }, { value: 6, label: qsTr("6") }, { value: 8, label: qsTr("8") }] } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "systrayHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes the overflow tray."), t: "hotkey" } ] } ],
+        battery: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "batteryAccentIcon", l: qsTr("Accent icon"), h: qsTr("Color the battery icon.") },
+            { k: "batteryIcon", l: qsTr("Battery icon"), h: qsTr("Level and charging state.") },
+            { k: "batteryPercent", l: qsTr("Percentage"), h: qsTr("The charge as a number.") },
+            { k: "batteryHideFull", l: qsTr("Hide when full"), h: qsTr("While plugged in at 99% or more.") } ] },
+        { icon: "notifications", title: qsTr("Alerts"), summary: qsTr("Low and critical warnings"), custom: "", rows: [
+            { k: "batteryAlertsEnabled", l: qsTr("Battery alerts"), h: qsTr("Windows notifications while discharging.") },
+            { k: "batteryLowThreshold", l: qsTr("Low level"), h: "", t: "slider", from: 5, to: 60, step: 1, u: "%" },
+            { k: "batteryLowAlertTitle", l: qsTr("Low title"), h: "", t: "text" },
+            { k: "batteryLowAlertMessage", l: qsTr("Low message"), h: qsTr("%1 is the percentage."), t: "text" },
+            { k: "batteryCriticalThreshold", l: qsTr("Critical level"), h: "", t: "slider", from: 1, to: 40, step: 1, u: "%" },
+            { k: "batteryCriticalAlertTitle", l: qsTr("Critical title"), h: "", t: "text" },
+            { k: "batteryCriticalAlertMessage", l: qsTr("Critical message"), h: qsTr("%1 is the percentage."), t: "text" } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "batteryHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" } ] } ],
+        statuspill: [
+        { icon: "drag_indicator", title: qsTr("Icons"), summary: qsTr("Drag to order, or out to hide"), custom: "pill", rows: [] },
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "pillSpacing", l: qsTr("Icon spacing"), h: "", c: [{ value: 0, label: qsTr("Default") }, { value: 4, label: qsTr("Tight") }, { value: 12, label: qsTr("Wide") }] },
+            { k: "pillVolumeText", l: qsTr("Volume percentage"), h: qsTr("Number beside the icon.") } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "statusPillHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Shows or hides the connection summary."), t: "hotkey" } ] } ],
+        wallpapers: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "wallpapersShowInBar", l: qsTr("Bar icon"), h: qsTr("The hotkey works even when hidden.") } ] },
+        { icon: "animation", title: qsTr("Gallery and transitions"), summary: qsTr("Folder and animation"), custom: "folder", rows: [
+            { k: "wallpaperTransition", l: qsTr("Transition"), h: qsTr("Plays when the wallpaper changes."), t: "dropdown", o: [
+                { value: "random", icon: "shuffle", label: qsTr("Random"), hint: qsTr("A different one each time.") },
+                { value: "circle", icon: "circle", label: qsTr("Circle"), hint: qsTr("Grows from the center.") },
+                { value: "circle_top", icon: "vertical_align_top", label: qsTr("Circle from top"), hint: qsTr("Grows from the top edge.") },
+                { value: "diamond", icon: "diamond", label: qsTr("Diamond"), hint: qsTr("Opens as a diamond.") },
+                { value: "split", icon: "splitscreen", label: qsTr("Split"), hint: qsTr("The screen parts to reveal it.") },
+                { value: "sweep", icon: "swipe_right", label: qsTr("Sweep"), hint: qsTr("A soft, slanted wipe.") },
+                { value: "zoom", icon: "zoom_in", label: qsTr("Zoom"), hint: qsTr("Zooms into the new one.") },
+                { value: "hyperspeed", icon: "rocket_launch", label: qsTr("Hyperspeed"), hint: qsTr("A rush of light streaks.") },
+                { value: "drops", icon: "water_drop", label: qsTr("Drops"), hint: qsTr("Spreads like raindrops.") },
+                { value: "dive", icon: "south", label: qsTr("Dive"), hint: qsTr("Fly through the old one.") },
+                { value: "transform", icon: "view_in_ar", label: qsTr("Transform"), hint: qsTr("3D panels flip over.") } ] },
+            { k: "wallpaperTransitionDuration", l: qsTr("Duration"), h: "", t: "slider", from: 200, to: 2000, step: 100, u: "s" },
+            { k: "wallpaperFolder", l: qsTr("Folder"), h: qsTr("Empty uses Pictures\\Wallpapers."), t: "text" } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "wallpapersHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" } ] } ],
+        activewindow: [
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("What appears on the bar"), custom: "", rows: [
+            { k: "activeWindowShowIcon", l: qsTr("App icon"), h: qsTr("Beside the title.") },
+            { k: "activeWindowAppName", l: qsTr("App name only"), h: qsTr("Instead of the window title.") },
+            { k: "activeWindowPreview", l: qsTr("Live preview"), h: qsTr("Show the window in the popup.") },
+            { k: "activeWindowMaxWidth", l: qsTr("Maximum width"), h: "", t: "slider", from: 120, to: 340, step: 10, u: "px" } ] },
+        { icon: "open_with", title: qsTr("Position and shortcut"), summary: qsTr("Where it sits on the bar"), custom: "", rows: [
+            { k: "activeWindowHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Shows or hides the window preview."), t: "hotkey" } ] } ],
+        notestodo: [
+        { icon: "aspect_ratio", title: qsTr("Size"), summary: qsTr("Drawer width and height"), custom: "", rows: [
+            { k: "notesTodoWidth", l: qsTr("Width"), h: "", t: "slider", from: 320, to: 440, step: 10, u: "px" },
+            { k: "notesTodoHeight", l: qsTr("Height"), h: "", t: "slider", from: 360, to: 1080, step: 20, u: "px", auto: qsTr("Auto"), rest: 720 } ] },
+        { icon: "tune", title: qsTr("Behavior"), summary: qsTr("Opening, tabs and calendar"), custom: "", rows: [
+            { k: "notesTodoHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" },
+            { k: "notesTodoOpenOnHover", l: qsTr("Open on left-edge hover"), h: "" },
+            { k: "notesTodoEdgeScreen", l: qsTr("Edge trigger screen"), h: "", c: [{ value: "all", label: qsTr("All") }, { value: "primary", label: qsTr("Primary") }, { value: "none", label: qsTr("None") }] },
+            { k: "notesTodoDefaultTab", l: qsTr("Opens on"), h: "", c: [{ value: "remember", label: qsTr("Last used") }, { value: "notes", label: qsTr("Notes") }, { value: "todo", label: qsTr("Todo") }] },
+            { k: "notesTodoSyncCalendar", l: qsTr("Sync dated tasks with calendar"), h: "" } ] } ],
+        performance: [
+        { icon: "aspect_ratio", title: qsTr("Size"), summary: qsTr("Drawer width and height"), custom: "", rows: [
+            { k: "performanceWidth", l: qsTr("Width"), h: "", t: "slider", from: 320, to: 440, step: 10, u: "px" },
+            { k: "performanceHeight", l: qsTr("Height"), h: qsTr("Auto fits the cards."), t: "slider", from: 360, to: 1080, step: 20, u: "px", auto: qsTr("Auto"), rest: 720 } ] },
+        { icon: "visibility", title: qsTr("What it shows"), summary: qsTr("Choose the monitors"), custom: "", rows: [
+            { k: "perfShowCpu", l: qsTr("Processor"), h: "" },
+            { k: "perfShowGpu", l: qsTr("Graphics"), h: qsTr("Only if a GPU is detected.") },
+            { k: "perfShowRam", l: qsTr("Memory"), h: "" },
+            { k: "perfShowNet", l: qsTr("Network"), h: "" },
+            { k: "perfShowSession", l: qsTr("Uptime and session data"), h: "" },
+            { k: "perfPercent", l: qsTr("Percentages"), h: qsTr("The % badge on each card.") },
+            { k: "perfSubtext", l: qsTr("Extra details"), h: qsTr("Speed, temperature and sizes.") },
+            { k: "perfCores", l: qsTr("Per-core load"), h: qsTr("On the Details tab.") } ] },
+        { icon: "show_chart", title: qsTr("Graphs"), summary: qsTr("Style, height and history"), custom: "", rows: [
+            { k: "perfGraphs", l: qsTr("Show graphs"), h: qsTr("Turn off for a compact list.") },
+            { k: "perfGraphStyle", l: qsTr("Graph style"), h: "", c: [{ value: "area", label: qsTr("Area") }, { value: "line", label: qsTr("Line") }, { value: "bars", label: qsTr("Bars") }] },
+            { k: "perfGraphHeight", l: qsTr("Card height"), h: "", c: [{ value: 76, label: qsTr("Short") }, { value: 92, label: qsTr("Normal") }, { value: 124, label: qsTr("Tall") }] },
+            { k: "perfSamples", l: qsTr("History"), h: qsTr("Samples kept on screen."), c: [{ value: 16, label: qsTr("16") }, { value: 32, label: qsTr("32") }, { value: 64, label: qsTr("64") }] },
+            { k: "perfLoadColors", l: qsTr("Load colors"), h: qsTr("Warn when usage is high.") },
+            { k: "perfDefaultTab", l: qsTr("Opens on"), h: "", c: [{ value: "last", label: qsTr("Last used") }, { value: "overview", label: qsTr("Overview") }, { value: "details", label: qsTr("Details") }] } ] },
+        { icon: "tune", title: qsTr("Behavior"), summary: qsTr("Shortcut, trigger and refresh rate"), custom: "", rows: [
+            { k: "performanceHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Opens or closes it from the keyboard."), t: "hotkey" },
+            { k: "performanceEdgeScreen", l: qsTr("Edge trigger screen"), h: "", c: [{ value: "all", label: qsTr("All") }, { value: "primary", label: qsTr("Primary") }, { value: "none", label: qsTr("None") }] },
+            { k: "performanceIntervalMs", l: qsTr("Refresh every"), h: "", t: "slider", from: 1000, to: 4000, step: 250, u: "s" } ] } ],
+        hotcorners: [
+        { icon: "open_with", title: qsTr("Shortcut"), summary: qsTr("Turn the corners on or off"), custom: "", rows: [
+            { k: "hotCornersHotkey", l: qsTr("Toggle hotkey"), h: qsTr("Turns Hot Corners on or off."), t: "hotkey" } ] },
+        { icon: "ads_click", title: qsTr("Actions"), summary: qsTr("What scrolling each corner changes"), custom: "", rows: [
+            { k: "hotCornersLeftAction", l: qsTr("Left corner"), h: "", t: "dropdown", o: win.cornerActions },
+            { k: "hotCornersLeftShiftAction", l: qsTr("Left corner + Shift"), h: "", t: "dropdown", o: win.cornerActions },
+            { k: "hotCornersRightAction", l: qsTr("Right corner"), h: "", t: "dropdown", o: win.cornerActions },
+            { k: "hotCornersRightShiftAction", l: qsTr("Right corner + Shift"), h: "", t: "dropdown", o: win.cornerActions },
+            { k: "hotCornersPauseFullscreen", l: qsTr("Pause in fullscreen"), h: qsTr("Off during games, videos and presentations.") },
+            { k: "hotCornersShowOsd", l: qsTr("Confirmation pill"), h: qsTr("Show the new level.") },
+            { k: "hotCornersInvertWheel", l: qsTr("Invert scrolling"), h: "" },
+            { k: "hotCornersVolumeStep", l: qsTr("Volume step"), h: "", t: "slider", from: 1, to: 15, step: 1, u: "%" },
+            { k: "hotCornersBrightnessStep", l: qsTr("Brightness step"), h: "", t: "slider", from: 1, to: 20, step: 1, u: "%" },
+            { k: "hotCornersWidth", l: qsTr("Corner width"), h: "", t: "slider", from: 8, to: 32, step: 1, u: "px" },
+            { k: "hotCornersHeight", l: qsTr("Corner height"), h: "", t: "slider", from: 8, to: 32, step: 1, u: "px" } ] } ]
+    })
+    readonly property var cornerActions: [
+        { value: "brightness", label: qsTr("Brightness"), icon: "brightness_6", hint: qsTr("Raise or lower it") },
+        { value: "volume", label: qsTr("Volume"), icon: "volume_up", hint: qsTr("Raise or lower it") },
+        { value: "media", label: qsTr("Tracks"), icon: "skip_next", hint: qsTr("Previous or next track") },
+        { value: "device", label: qsTr("Audio output"), icon: "speaker", hint: qsTr("Cycle through devices") },
+        { value: "workspace", label: qsTr("Workspaces"), icon: "view_carousel", hint: qsTr("Komorebi or GlazeWM") },
+        { value: "off", label: qsTr("Off"), icon: "block", hint: qsTr("Do nothing") }
+    ]
+    readonly property var searchIndex: {
+        const out = []
+        for (const id in pages)
+            for (const card of pages[id]) {
+                if (card.custom === "zones")
+                    out.push({ page: id, section: card.title, label: card.title, keys: "time zone" })
+                if (card.custom === "tiles")
+                    out.push({ page: id, section: card.title, label: card.title, keys: "night light theme microphone snip do not disturb order" })
+                if (card.custom === "muted")
+                    out.push({ page: id, section: card.title, label: qsTr("Muted apps"), keys: "unmute notifications" })
+                if (card.custom === "arrange")
+                    out.push({ page: id, section: card.title, label: qsTr("Widgets"), keys: "order move position drag group tray add remove" })
+                for (const row of card.rows) {
+                    const isSwitch = !row.t && !row.c
+                    out.push({ page: id, section: card.title, label: row.l, keys: row.h + " " + row.k, key: isSwitch ? row.k : "" })
+                }
+            }
+        return out.concat([
+            { page: "general", card: "", label: qsTr("Setup wizard"), keys: "welcome tour" },
+            { page: "general", card: "", label: qsTr("Restore default settings"), keys: "reset" },
+            { page: "appearance", card: "", label: qsTr("Theme and accent color"), keys: "dark light colour" },
+            { page: "appearance", card: "", label: qsTr("Surface opacity"), keys: "transparent blur" },
+            { page: "appearance", card: "", label: qsTr("Text and icon size"), keys: "font popup corner" },
+            { page: "appearance", card: "", label: qsTr("Animation speed and reduce motion"), keys: "smooth" },
+            { page: "about", card: "", label: qsTr("Version and release notes"), keys: "license" }
+        ])
+    }
+    readonly property var searchHits: {
+        const q = searchText.trim().toLowerCase()
+        return q === "" ? [] : searchIndex.filter(e => (e.label + " " + e.keys).toLowerCase().includes(q)).slice(0, 8)
+    }
+
+    function settingValue(key: string): bool {
+        return readSetting(key) === true
+    }
+    function readSetting(key: string): var {
+        if (key === "barPosition")
+            return widgetSlot(currentPage)
+        if (key.startsWith("section:"))
+            return ControlBus.controlCenterHiddenSections.indexOf(key.slice(8)) === -1
+        return key in ControlBus.prefs ? ControlBus.prefs[key] : ControlBus[key]
+    }
+    function putSetting(key: string, value: var): void {
+        if (key === "barPosition")
+            setWidgetPosition(currentPage, value)
+        else if (key.startsWith("section:")) {
+            if (value !== readSetting(key))
+                ControlBus.toggleSection(key.slice(8))
+        }
+        else if (key === "batteryLowThreshold")
+            ControlBus.setBatteryLowThreshold(value)
+        else if (key === "batteryCriticalThreshold")
+            ControlBus.setBatteryCriticalThreshold(value)
+        else if (key in ControlBus.prefs)
+            ControlBus.setPref(key, value)
+        else
+            ControlBus.setSetting(key, value)
+    }
+    function definitionFor(id: string): var {
+        return widgetDefinition(id) || ({ barlayout: barDef, controlcenter: controlCenterWidgetDef, notestodo: notesTodoWidgetDef, performance: performanceWidgetDef, hotcorners: hotCornersWidgetDef })[id] || null
+    }
+
+    readonly property var barDef: ({ id: "barlayout", label: qsTr("Bar"), subtitle: qsTr("Shape, spacing and arrangement of the bar."), enabledKey: "" })
+
+    function groupOf(page: string): string {
+        if (page === "barlayout")
+            return qsTr("General")
+        return ["controlcenter", "notestodo", "performance", "hotcorners"].includes(page) ? qsTr("Edge and drawers") : qsTr("Widgets")
+    }
+
+    function formatValue(row: var, v: var): string {
+        if (row.zero !== undefined && v === 0)
+            return row.zero
+        if (row.u === "s")
+            return qsTr("%1 s").arg(Number((v / 1000).toFixed(2)))
+        if (row.u === "offset")
+            return qsTr("%1 ms").arg((v > 0 ? "+" : "") + Math.round(v))
+        if (row.u === "%")
+            return Math.round(v) + "%"
+        return row.u ? `${Math.round(v)} ${row.u}` : String(Math.round(v))
+    }
+
+    // Why a shortcut may not fire, or ""
+    function hotkeyNote(key: string): string {
+        const keys = ControlBus[key]
+        if (!keys)
+            return ""
+        const other = ControlBus.hotkeyOwner(key, keys)
+        if (other)
+            return qsTr("Also used by %1, so both will open.").arg(other)
+        return HotkeyHub.refused[key] ? qsTr("Windows or another app already uses this. Pick another.") : ""
+    }
+
+    function reveal(item: Item): void {
+        const y = item.mapToItem(pageBody, 0, 0).y - 14
+        settingsFlickable.contentY = Math.max(0, Math.min(y, settingsFlickable.contentHeight - settingsFlickable.height))
+    }
+
+    function goTo(entry: var): void {
+        currentPage = entry.page
+        revealSection = entry.section || ""
+        settingsFlickable.contentY = 0
+        searchText = ""
+    }
+
     readonly property var navPages: [
-        { id: "general", icon: "tune", label: qsTr("General") },
+        { group: qsTr("General"), id: "general", icon: "home", label: qsTr("Home") },
         { id: "appearance", icon: "palette", label: qsTr("Appearance") },
-        { id: "barlayout", icon: "view_quilt", label: qsTr("Bar Layout") },
-        { id: "widgets", icon: "widgets", label: qsTr("Widgets") },
-        { id: "about", icon: "info", label: qsTr("About") }
+        { id: "barlayout", icon: "call_to_action", label: qsTr("Bar") },
+        { group: qsTr("Widgets"), id: "clock", icon: "schedule", label: qsTr("Clock") },
+        { id: "weather", icon: "partly_cloudy_day", label: qsTr("Weather") },
+        { id: "media", icon: "music_note", label: qsTr("Media") },
+        { id: "workspaces", icon: "grid_view", label: qsTr("Workspaces") },
+        { id: "battery", icon: "battery_full", label: qsTr("Battery") },
+        { id: "statuspill", icon: "wifi", label: qsTr("Connectivity") },
+        { id: "systray", icon: "apps", label: qsTr("System Tray") },
+        { id: "wallpapers", icon: "wallpaper", label: qsTr("Wallpapers") },
+        { id: "activewindow", icon: "web_asset", label: qsTr("Active Window") },
+        { group: qsTr("Edge and drawers"), id: "controlcenter", icon: "tune", label: qsTr("Control Center") },
+        { id: "notestodo", icon: "sticky_note_2", label: qsTr("Notes & Todo") },
+        { id: "performance", icon: "monitoring", label: qsTr("Performance") },
+        { id: "hotcorners", icon: "ads_click", label: qsTr("Hot Corners") },
+        { group: qsTr("Help"), id: "about", icon: "info", label: qsTr("About") }
     ]
 
     // Bar widget switches and panel assignments. defaultSlot mirrors
     // config.yaml, so an empty position map matches the shipped bar.
     readonly property var barWidgetDefs: [
+        { id: "workspaces", icon: "grid_view", label: qsTr("Workspaces"), subtitle: qsTr("Komorebi and GlazeWM workspaces, icons and layout switcher."), enabledKey: "ksEnabled", defaultSlot: "left", defaultEnabled: true },
         { id: "weather", icon: "partly_cloudy_day", label: qsTr("Weather"), subtitle: qsTr("Current conditions and the forecast."), enabledKey: "weatherEnabled", defaultSlot: "left", defaultEnabled: true },
         { id: "clock", icon: "schedule", label: qsTr("Clock"), subtitle: qsTr("Time, date, world clocks and calendar."), enabledKey: "clockEnabled", defaultSlot: "left", defaultEnabled: true },
         { id: "media", icon: "music_note", label: qsTr("Media"), subtitle: qsTr("Playback controls, visualizers, and synced lyrics."), enabledKey: "mediaEnabled", defaultSlot: "center", defaultEnabled: true },
@@ -45,7 +391,7 @@ Window {
         { id: "battery", icon: "battery_charging_full", label: qsTr("Battery"), subtitle: qsTr("Battery level, charging status, and low-battery alerts."), enabledKey: "batteryEnabled", defaultSlot: "right", defaultEnabled: true },
         { id: "statuspill", icon: "wifi", label: qsTr("Connectivity Pill"), subtitle: qsTr("Wi-Fi, Bluetooth and volume indicator."), enabledKey: "controlCenterPillEnabled", defaultSlot: "right", defaultEnabled: true },
         { id: "wallpapers", icon: "wallpaper", label: qsTr("Wallpapers"), subtitle: qsTr("Wallpaper picker, transitions, and automatic colors."), enabledKey: "wallpapersEnabled", defaultSlot: "right", defaultEnabled: true },
-        { id: "activewindow", icon: "web_asset", label: qsTr("Active Window"), subtitle: qsTr("Optional focused-window pill with hover preview and controls."), enabledKey: "activeWindowEnabled", defaultSlot: "left", defaultEnabled: false }
+        { id: "activewindow", icon: "web_asset", label: qsTr("Active Window"), subtitle: qsTr("Optional focused-window pill with a hover preview."), enabledKey: "activeWindowEnabled", defaultSlot: "left", defaultEnabled: false }
     ]
 
     readonly property var controlCenterWidgetDef: ({
@@ -76,7 +422,7 @@ Window {
         id: "hotcorners",
         icon: "ads_click",
         label: qsTr("Hot Corners"),
-        subtitle: qsTr("Adjust volume or brightness by scrolling in a top corner."),
+        subtitle: qsTr("Scroll or Shift+scroll in a top corner."),
         enabledKey: "hotCornersEnabled"
     })
 
@@ -85,7 +431,41 @@ Window {
     }
 
     function widgetIsEnabled(widget: var): bool {
-        return widget !== null && ControlBus[widget.enabledKey] === true
+        if (widget === null)
+            return false
+        return (widget.enabledKey in ControlBus.prefs ? ControlBus.prefs[widget.enabledKey] : ControlBus[widget.enabledKey]) === true
+    }
+
+    function setWidgetEnabled(widget: var, value: bool): void {
+        if (widget.enabledKey in ControlBus.prefs)
+            ControlBus.setPref(widget.enabledKey, value)
+        else
+            ControlBus.setSetting(widget.enabledKey, value)
+    }
+
+    // Widgets per bar zone, in bar order; "off" is the tray
+    function widgetZones(): var {
+        const usual = ["workspaces", "weather", "clock", "activewindow", "media", "systray", "battery", "statuspill", "wallpapers"]
+        const order = ControlBus.barWidgetOrder.length ? Array.from(ControlBus.barWidgetOrder) : usual
+        const rank = id => order.indexOf(id) < 0 ? order.length + usual.indexOf(id) : order.indexOf(id)
+        const zones = { left: [], center: [], right: [], off: [] }
+        for (const widget of barWidgetDefs.slice().sort((a, b) => rank(a.id) - rank(b.id)))
+            zones[widgetIsEnabled(widget) ? widgetSlot(widget.id) : "off"].push(widget.id)
+        return zones
+    }
+    function applyWidgetZones(zones: var, groups: var): void {
+        const positions = Object.assign({}, ControlBus.barWidgetPositions)
+        for (const slot of ["left", "center", "right"])
+            for (const id of zones[slot])
+                positions[id] = slot
+        ControlBus.setSetting("barWidgetOrder", zones.left.concat(zones.center, zones.right, zones.off))
+        ControlBus.setSetting("barWidgetPositions", positions)
+        ControlBus.setSetting("barWidgetGroups", groups)
+        for (const widget of barWidgetDefs) {
+            const on = !zones.off.includes(widget.id)
+            if (on !== widgetIsEnabled(widget))
+                setWidgetEnabled(widget, on)
+        }
     }
 
     function widgetSlot(widgetName: string): string {
@@ -107,19 +487,17 @@ Window {
 
     function openPage(page: string) {
         if (page && page.length > 0)
-            currentPage = page
+            currentPage = page === "widgets" ? "clock" : page
         statusBanner = ""
         searchError = ""
         searchResults = []
-        folderField.text = ControlBus.wallpaperFolder
-        countryCodeInput = ControlBus.calendarCountryCode
-        expandedWidget = ""
         checkAutostart()
         if (visible && !closing) {
             raise()
             requestActivate()
             return
         }
+        placeWindow()
         closing = false
         closeAnim.stop()
         ControlBus.settingsOpen = true
@@ -132,12 +510,15 @@ Window {
     function closeSettings() {
         if (!visible || closing)
             return
+        saveSize()
         closing = true
+        HotkeyHub.paused = false
         openAnim.stop()
         closeAnim.restart()
     }
 
     onCurrentPageChanged: {
+        pageEnter.restart()
         if (settingsFlickable)
             settingsFlickable.contentY = 0
     }
@@ -253,15 +634,6 @@ Window {
         timeZoneLabelInput = ""
         statusBanner = qsTr("Time zone added")
     }
-    function saveCalendarCountry() {
-        const code = countryCodeInput.trim().toUpperCase()
-        if (!/^[A-Z]{2}$/.test(code)) {
-            statusBanner = qsTr("Enter a two-letter country code, such as IN or US.")
-            return
-        }
-        ControlBus.setSetting("calendarCountryCode", code)
-        statusBanner = qsTr("Holiday region updated")
-    }
 
     Process {
         id: autostartChecker
@@ -297,7 +669,6 @@ Window {
         onFinished: {
             const p = String(output).trim()
             if (p.length > 0) {
-                folderField.text = p
                 ControlBus.setSetting("wallpaperFolder", p)
             }
         }
@@ -305,284 +676,51 @@ Window {
 
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
-    width: 780
-    height: 560
-    readonly property var targetRect: ControlBus.resolveScreenRect(Screen)
-    x: Math.round(targetRect.virtualX + (targetRect.width - width) / 2)
-    y: Math.round(targetRect.virtualY + (targetRect.height - height) / 2)
+    width: 1180
+    height: 872
+    onWidthChanged: if (visible && !closing) sizeSaver.restart()
+    onHeightChanged: if (visible && !closing) sizeSaver.restart()
+
+    // Size and position are set once on opening. A binding here would snap the
+    // window back whenever a popup changes the target screen.
+    function placeWindow(): void {
+        const area = ControlBus.resolveScreenRect(Screen)
+        width = Math.max(minimumWidth, Math.min(ControlBus.settingsWidth || 1180, area.width - 40))
+        height = Math.max(minimumHeight, Math.min(ControlBus.settingsHeight || 872, area.height - 40))
+        x = Math.round(area.virtualX + (area.width - width) / 2)
+        y = Math.round(area.virtualY + (area.height - height) / 2)
+    }
+    function saveSize(): void {
+        sizeSaver.stop()
+        if (width !== ControlBus.settingsWidth)
+            ControlBus.setSetting("settingsWidth", width)
+        if (height !== ControlBus.settingsHeight)
+            ControlBus.setSetting("settingsHeight", height)
+    }
+    // Frees the Search button if the city lookup never answers
+    Timer {
+        interval: 12000
+        running: win.searchingCity
+        onTriggered: {
+            win.searchingCity = false
+            win.searchError = qsTr("Unable to reach weather geocoding service.")
+        }
+    }
+
+    Timer { id: sizeSaver; interval: 500; onTriggered: win.saveSize() }
+
+    property string revealSection: ""
+    minimumWidth: 900
+    minimumHeight: 600
     title: qsTr("SimplyBar Settings")
 
-    component HotkeyPicker: RowLayout {
-        id: hk
-        property string label: ""
-        property string value: ""
-        property string defaultValue: ""
-        property bool recording: false
-        signal hotkeyPicked(string keys)
-
-        Layout.fillWidth: true
-        spacing: 8
-
-        function formatKeys(raw: string): string {
-            if (!raw) return qsTr("None")
-            return String(raw).split("+").map(s => {
-                const p = s.trim()
-                return p.length > 0 ? (p[0].toUpperCase() + p.slice(1)) : ""
-            }).filter(Boolean).join(" + ")
-        }
-
-        function keyNameForEvent(event): string {
-            const k = event.key
-            if (k >= Qt.Key_A && k <= Qt.Key_Z)
-                return String.fromCharCode(k).toLowerCase()
-            if (k >= Qt.Key_0 && k <= Qt.Key_9)
-                return String.fromCharCode(k)
-            if (k >= Qt.Key_F1 && k <= Qt.Key_F12)
-                return "f" + String(k - Qt.Key_F1 + 1)
-            if (k === Qt.Key_Space) return "space"
-            if (k === Qt.Key_Tab) return "tab"
-            if (k === Qt.Key_Return || k === Qt.Key_Enter) return "enter"
-            return ""
-        }
-
-        Text {
-            Layout.fillWidth: true
-            text: hk.label
-            color: win.theme.colors.text
-            font.family: win.theme.popup.font.family
-            font.pixelSize: 12
-        }
-
-        Rectangle {
-            id: hkBtn
-            implicitWidth: Math.max(130, hkBtnText.implicitWidth + 24)
-            height: 30
-            radius: 9
-            focus: hk.recording
-            color: hk.recording
-                ? Qt.alpha(win.theme.colors.accent, win.theme.dark ? 0.22 : 0.14)
-                : (hkMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.control)
-            border.width: 1
-            border.color: hk.recording ? win.theme.colors.accent : win.theme.colors.controlBorder
-
-            Keys.onPressed: event => {
-                if (!hk.recording)
-                    return
-                if (event.key === Qt.Key_Escape) {
-                    hk.recording = false
-                    event.accepted = true
-                    return
-                }
-                const keyPart = hk.keyNameForEvent(event)
-                if (!keyPart) {
-                    event.accepted = true
-                    return
-                }
-                const mods = []
-                if (event.modifiers & Qt.ControlModifier) mods.push("ctrl")
-                if (event.modifiers & Qt.AltModifier) mods.push("alt")
-                if (event.modifiers & Qt.ShiftModifier) mods.push("shift")
-                if (event.modifiers & Qt.MetaModifier) mods.push("win")
-                if (mods.length === 0) {
-                    event.accepted = true
-                    return
-                }
-                mods.push(keyPart)
-                const combo = mods.join("+")
-                hk.recording = false
-                hk.hotkeyPicked(combo)
-                event.accepted = true
-            }
-
-            onActiveFocusChanged: if (!activeFocus) hk.recording = false
-
-            Text {
-                id: hkBtnText
-                anchors.centerIn: parent
-                text: hk.recording ? qsTr("Press shortcut…") : hk.formatKeys(hk.value)
-                textFormat: Text.PlainText
-                color: hk.recording ? win.theme.colors.accent : win.theme.colors.text
-                font.family: win.theme.popup.font.family
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-            }
-
-            MouseArea {
-                id: hkMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    hk.recording = !hk.recording
-                    if (hk.recording)
-                        hkBtn.forceActiveFocus()
-                }
-            }
-        }
-
-        PillButton {
-            visible: hk.defaultValue !== "" && hk.value !== hk.defaultValue
-            text: qsTr("Reset")
-            onClicked: hk.hotkeyPicked(hk.defaultValue)
-        }
-    }
-
-    component SbSlider: Item {
-        id: sbSlider
-        property real from: 0
-        property real to: 100
-        property real stepSize: 1
-        property real value: 0
-        signal moved(real newValue)
-
-        Layout.fillWidth: true
-        implicitHeight: 28
-
-        readonly property real span: Math.max(0.0001, to - from)
-        readonly property real norm: Math.max(0, Math.min(1, (value - from) / span))
-
-        function applyRatio(ratio) {
-            const clamped = Math.max(0, Math.min(1, ratio))
-            let next = from + clamped * span
-            if (stepSize > 0)
-                next = Math.round((next - from) / stepSize) * stepSize + from
-            next = Math.max(from, Math.min(to, next))
-            if (Math.abs(next - sbSlider.value) > 1e-6)
-                sbSlider.moved(next)
-        }
-
-        Rectangle {
-            id: trackBg
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            height: 6
-            radius: 3
-            color: win.theme.colors.control
-            border.width: 1
-            border.color: win.theme.colors.controlBorder
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: Math.max(6, parent.width * sbSlider.norm)
-                radius: 3
-                color: win.theme.colors.accent
-                Behavior on width { enabled: !sliderMouse.pressed; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-            }
-        }
-
-        Rectangle {
-            width: sliderMouse.pressed ? 28 : (sliderMouse.containsMouse ? 22 : 0)
-            height: width
-            radius: width / 2
-            anchors.centerIn: thumb
-            color: Qt.alpha(win.theme.colors.accent, 0.18)
-            Behavior on width { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-        }
-
-        Rectangle {
-            id: thumb
-            width: sliderMouse.pressed ? 18 : 16
-            height: width
-            radius: width / 2
-            x: Math.max(0, Math.min(sbSlider.width - width, sbSlider.norm * (sbSlider.width - width)))
-            anchors.verticalCenter: parent.verticalCenter
-            color: win.theme.colors.accent
-            border.width: 2
-            border.color: win.theme.colors.card
-            Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-            Behavior on x { enabled: !sliderMouse.pressed; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-        }
-
-        MouseArea {
-            id: sliderMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            preventStealing: true
-            onPressed: mouse => sbSlider.applyRatio((mouse.x - thumb.width / 2) / Math.max(1, width - thumb.width))
-            onPositionChanged: mouse => {
-                if (pressed)
-                    sbSlider.applyRatio((mouse.x - thumb.width / 2) / Math.max(1, width - thumb.width))
-            }
-        }
-    }
+    Shortcut { sequence: "Ctrl+K"; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
 
     component Card: Rectangle {
         radius: 14
         color: win.theme.colors.card
         border.width: 1
         border.color: win.theme.colors.cardBorder
-    }
-
-    // The compact on/off switch used inside rows that also carry other
-    // controls — the same knob, colors and tempo as ToggleRow
-    component MiniToggle: Rectangle {
-        id: mtoggle
-        property bool checked: false
-        signal toggled(bool value)
-
-        Layout.preferredWidth: 42
-        Layout.preferredHeight: 24
-        radius: 12
-        color: mtoggle.checked ? win.theme.colors.accent : win.theme.colors.control
-        border.width: 1
-        border.color: mtoggle.checked ? win.theme.colors.accent : win.theme.colors.controlBorder
-        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-
-        Rectangle {
-            x: mtoggle.checked ? parent.width - width - 3 : 3
-            anchors.verticalCenter: parent.verticalCenter
-            width: 18
-            height: 18
-            radius: 9
-            color: mtoggle.checked ? win.theme.colors.textOnAccent : win.theme.colors.text
-            Behavior on x { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: mtoggle.toggled(!mtoggle.checked)
-        }
-    }
-
-    // One of a widget's three possible slots on the bar
-    component SlotPill: Rectangle {
-        id: slotPill
-        property string slotName: ""
-        property bool active: false
-        signal clicked()
-
-        implicitWidth: Math.max(34, slotPillLabel.implicitWidth + 16)
-        implicitHeight: 24
-        radius: 8
-        color: active ? Qt.alpha(win.theme.colors.accent, 0.16)
-            : (slotPillMouse.containsMouse ? win.theme.colors.control : "transparent")
-        border.width: 1
-        border.color: active ? win.theme.colors.accent : win.theme.colors.controlBorder
-        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-
-        Text {
-            id: slotPillLabel
-            anchors.centerIn: parent
-            text: slotPill.slotName === "left" ? qsTr("Left")
-                : slotPill.slotName === "center" ? qsTr("Center") : qsTr("Right")
-            color: slotPill.active ? win.theme.colors.accent : win.theme.colors.textSecondary
-            font.family: win.theme.popup.font.family
-            font.pixelSize: 10
-            font.weight: slotPill.active ? Font.DemiBold : Font.Normal
-        }
-
-        MouseArea {
-            id: slotPillMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: slotPill.clicked()
-        }
     }
 
     component ToggleRow: RowLayout {
@@ -654,7 +792,7 @@ Window {
 
         implicitWidth: Math.max(76, pLbl.implicitWidth + 24)
         implicitHeight: 32
-        radius: 9
+        radius: 8
         color: primary
             ? (pMouse.pressed ? Qt.alpha(win.theme.colors.accent, 0.85) : pMouse.containsMouse ? Qt.alpha(win.theme.colors.accent, 0.92) : win.theme.colors.accent)
             : (pMouse.pressed ? win.theme.colors.controlPressed : pMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.control)
@@ -680,177 +818,6 @@ Window {
         }
     }
 
-    // A single, consistent header for every widget: icon, name, short description, toggle.
-    // Clicking the descriptive area expands the widget's own options below it.
-    component WidgetSummaryRow: RowLayout {
-        id: widgetSummary
-        required property var widget
-        property bool expanded: false
-        signal activated()
-
-        Layout.fillWidth: true
-        spacing: 10
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 46
-            radius: 10
-            color: wsrMouse.containsMouse ? win.theme.colors.hover : "transparent"
-            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 4
-                anchors.rightMargin: 6
-                spacing: 10
-
-                Rectangle {
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 36
-                    radius: 10
-                    color: Qt.alpha(win.theme.colors.accent, 0.12)
-                    Text {
-                        anchors.centerIn: parent
-                        text: widgetSummary.widget.icon
-                        color: win.theme.colors.accent
-                        font.family: win.theme.popup.iconFont.family
-                        font.pixelSize: 18
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text {
-                        Layout.fillWidth: true
-                        text: widgetSummary.widget.label
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: widgetSummary.widget.subtitle
-                        color: win.theme.colors.textSecondary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 10
-                        elide: Text.ElideRight
-                    }
-                }
-
-                Text {
-                    text: "expand_more"
-                    color: wsrMouse.containsMouse || widgetSummary.expanded ? win.theme.colors.textSecondary : win.theme.colors.textTertiary
-                    font.family: win.theme.popup.iconFont.family
-                    font.pixelSize: 18
-                    rotation: widgetSummary.expanded ? 180 : 0
-                    Behavior on rotation { NumberAnimation { duration: ControlBus.motionHoverDuration; easing.type: Easing.OutCubic } }
-                }
-            }
-
-            MouseArea {
-                id: wsrMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: widgetSummary.activated()
-            }
-        }
-
-        MiniToggle {
-            checked: win.widgetIsEnabled(widgetSummary.widget)
-            onToggled: value => ControlBus.setSetting(widgetSummary.widget.enabledKey, value)
-        }
-    }
-
-    // Bar placement is kept inside the expanded settings for its widget.
-    component EdgeTriggerRow: RowLayout {
-        id: edgeRow
-        property string settingKey: ""
-        property string currentValue: "all"
-
-        Layout.fillWidth: true
-        spacing: 8
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 2
-            Text {
-                text: qsTr("Edge trigger screens")
-                color: win.theme.colors.text
-                font.family: win.theme.popup.font.family
-                font.pixelSize: 12
-            }
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("Choose which monitors respond when hovering this screen edge.")
-                color: win.theme.colors.textSecondary
-                font.family: win.theme.popup.font.family
-                font.pixelSize: 10
-            }
-        }
-
-        RowLayout {
-            spacing: 6
-            Repeater {
-                model: [
-                    { value: "all", label: qsTr("All") },
-                    { value: "primary", label: qsTr("Primary") },
-                    { value: "none", label: qsTr("Off") }
-                ]
-                delegate: Rectangle {
-                    required property var modelData
-                    readonly property bool active: edgeRow.currentValue === modelData.value
-                    implicitWidth: Math.max(46, edgePillLbl.implicitWidth + 14)
-                    implicitHeight: 24
-                    radius: 8
-                    color: active ? Qt.alpha(win.theme.colors.accent, 0.16)
-                        : (edgePillMouse.containsMouse ? win.theme.colors.control : "transparent")
-                    border.width: 1
-                    border.color: active ? win.theme.colors.accent : win.theme.colors.controlBorder
-                    Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                    Text {
-                        id: edgePillLbl
-                        anchors.centerIn: parent
-                        text: parent.modelData.label
-                        color: parent.active ? win.theme.colors.accent : win.theme.colors.textSecondary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 10
-                        font.weight: parent.active ? Font.DemiBold : Font.Normal
-                    }
-                    MouseArea {
-                        id: edgePillMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ControlBus.setSetting(edgeRow.settingKey, parent.modelData.value)
-                    }
-                }
-            }
-        }
-    }
-
-    component WidgetPositionRow: RowLayout {
-        id: widgetPositionRow
-        required property string widgetId
-        Layout.fillWidth: true
-        spacing: 6
-
-        Text {
-            text: qsTr("Bar position")
-            color: win.theme.colors.textSecondary
-            font.family: win.theme.popup.font.family
-            font.pixelSize: 11
-        }
-        Item { Layout.fillWidth: true }
-        SlotPill { slotName: "left"; active: win.widgetSlot(widgetPositionRow.widgetId) === "left"; onClicked: win.setWidgetPosition(widgetPositionRow.widgetId, "left") }
-        SlotPill { slotName: "center"; active: win.widgetSlot(widgetPositionRow.widgetId) === "center"; onClicked: win.setWidgetPosition(widgetPositionRow.widgetId, "center") }
-        SlotPill { slotName: "right"; active: win.widgetSlot(widgetPositionRow.widgetId) === "right"; onClicked: win.setWidgetPosition(widgetPositionRow.widgetId, "right") }
-    }
-
     Rectangle {
         anchors.fill: parent
         radius: 20
@@ -861,7 +828,103 @@ Window {
         scale: 0.95 + 0.05 * win.animProgress
         transformOrigin: Item.Center
 
-        Behavior on color { ColorAnimation { duration: 240 } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(240) } }
+
+        // Search results
+        Rectangle {
+            z: 10
+            x: 268; y: 64
+            width: parent.width - 324
+            height: Math.min(parent.height - 76, Math.max(80, 44 + win.searchHits.length * 58))
+            clip: true
+            visible: win.searchText.trim() !== ""
+            radius: 14
+            color: Qt.tint(win.theme.colors.background, win.theme.colors.card)
+            border.width: 1
+            border.color: Qt.alpha(win.theme.colors.accent, 0.3)
+            MouseArea { anchors.fill: parent; hoverEnabled: true }
+
+            Text { x: 18; y: 12; text: win.searchHits.length === 0 ? qsTr("No matching settings") : win.searchHits.length === 1 ? qsTr("1 result") : qsTr("%1 results").arg(win.searchHits.length); color: win.theme.colors.textTertiary; font.family: win.theme.popup.font.family; font.pixelSize: 12; font.weight: Font.DemiBold }
+
+            Column {
+                x: 8; y: 36
+                width: parent.width - 16
+                Repeater {
+                    model: win.searchHits
+                    delegate: Rectangle {
+                        id: hit
+                        required property var modelData
+                        required property int index
+                        readonly property var nav: win.navPages.find(n => n.id === modelData.page)
+                        width: parent.width
+                        height: 58
+                        radius: 10
+                        color: win.hitIndex === index ? win.theme.colors.selected : "transparent"
+
+                        MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: win.hitIndex = hit.index; onClicked: win.goTo(hit.modelData) }
+                        SbGlyph { x: 14; anchors.verticalCenter: parent.verticalCenter; theme: win.theme; text: hit.nav ? hit.nav.icon : "widgets"; font.pixelSize: 18; color: win.theme.colors.accent }
+                        Column {
+                            x: 48
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            Text { text: hit.modelData.label; color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 14 }
+                            Text {
+                                text: (win.pages[hit.modelData.page] ? [win.groupOf(hit.modelData.page)] : []).concat(hit.nav ? hit.nav.label : [], hit.modelData.section || []).join(" › ")
+                                color: win.theme.colors.textTertiary; font.family: win.theme.popup.font.family; font.pixelSize: 12
+                            }
+                        }
+                        SbPillSwitch {
+                            visible: !!hit.modelData.key
+                            anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                            theme: win.theme
+                            checked: !!hit.modelData.key && win.settingValue(hit.modelData.key)
+                            onToggled: win.putSetting(hit.modelData.key, checked)
+                        }
+                        SbGlyph { visible: !hit.modelData.key; anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter; theme: win.theme; text: "arrow_forward"; font.pixelSize: 18; color: win.theme.colors.textSecondary }
+                    }
+                }
+            }
+        }
+
+        // Close
+        Rectangle {
+            z: 11
+            anchors.right: parent.right; anchors.rightMargin: 15
+            y: 20
+            width: 32; height: 32; radius: 9
+            color: closeArea.containsMouse ? win.theme.colors.backgroundSecondary : "transparent"
+            SbGlyph { anchors.centerIn: parent; theme: win.theme; text: "close"; font.pixelSize: 18 }
+            MouseArea { id: closeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.closeSettings() }
+        }
+
+        // Drag any corner to resize
+        Repeater {
+            model: [Qt.TopEdge | Qt.LeftEdge, Qt.TopEdge | Qt.RightEdge, Qt.BottomEdge | Qt.LeftEdge, Qt.BottomEdge | Qt.RightEdge]
+            delegate: MouseArea {
+                required property int modelData
+                readonly property bool atRight: (modelData & Qt.RightEdge) !== 0
+                readonly property bool atBottom: (modelData & Qt.BottomEdge) !== 0
+                z: 20
+                width: atRight && !atBottom ? 10 : 18
+                height: width
+                x: atRight ? parent.width - width : 0
+                y: atBottom ? parent.height - height : 0
+                cursorShape: atRight === atBottom ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+                onPressed: win.startSystemResize(modelData)
+            }
+        }
+        SbGlyph { z: 19; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 3; theme: win.theme; text: "south_east"; font.pixelSize: 11; color: win.theme.colors.textTertiary }
+
+        // Status messages
+        Text {
+            z: 11
+            anchors.right: parent.right; anchors.rightMargin: 28
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+            text: win.statusBanner
+            color: win.theme.colors.accent
+            font.family: win.theme.popup.font.family
+            font.pixelSize: 12
+        }
 
         RowLayout {
             anchors.fill: parent
@@ -869,99 +932,78 @@ Window {
 
             // Sidebar
             Rectangle {
-                Layout.preferredWidth: 196
+                Layout.preferredWidth: 240
                 Layout.fillHeight: true
                 color: win.theme.colors.backgroundSecondary
                 radius: 20
 
-                ColumnLayout {
+                DragHandler { target: null; onActiveChanged: if (active) win.startSystemMove() }
+
+                Flickable {
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 4
+                    anchors.margins: 12
+                    clip: true
+                    contentHeight: navColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
 
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        Layout.minimumHeight: 38
-                        Layout.maximumHeight: 38
-                        DragHandler {
-                            target: null
-                            onActiveChanged: if (active) win.startSystemMove()
+                    Column {
+                        id: navColumn
+                        width: parent.width
+
+                        Text {
+                            leftPadding: 10
+                            topPadding: 4
+                            bottomPadding: 4
+                            text: "SimplyBar"
+                            color: win.theme.colors.text
+                            font.family: win.theme.popup.font.family
+                            font.pixelSize: 18
+                            font.weight: Font.Bold
                         }
 
-                        RowLayout {
-                            anchors.fill: parent
-                            spacing: 8
-                            Text {
-                                Layout.alignment: Qt.AlignVCenter
-                                text: "settings"
-                                color: win.theme.colors.accent
-                                font.family: win.theme.popup.iconFont.family
-                                font.pixelSize: 18
-                            }
-                            Text {
-                                Layout.alignment: Qt.AlignVCenter
-                                text: qsTr("Settings")
-                                color: win.theme.colors.text
-                                font.family: win.theme.popup.font.family
-                                font.pixelSize: 15
-                                font.weight: Font.DemiBold
-                            }
-                        }
-                    }
-
-                    Repeater {
-                        model: win.navPages
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            readonly property bool active: win.currentPage === modelData.id
-                            Layout.fillWidth: true
-                            height: 36
-                            radius: 10
-                            color: active ? win.theme.colors.selected : (navMouse.containsMouse ? win.theme.colors.hover : "transparent")
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 10
+                        Repeater {
+                            model: win.navPages
+                            delegate: Column {
+                                id: nav
+                                required property var modelData
+                                readonly property bool active: win.currentPage === modelData.id
+                                width: navColumn.width
+                                bottomPadding: 1
 
                                 Text {
-                                    text: modelData.icon
-                                    color: active ? win.theme.colors.accent : win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.iconFont.family
-                                    font.pixelSize: 17
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.label
-                                    color: active ? win.theme.colors.text : win.theme.colors.textSecondary
+                                    visible: !!nav.modelData.group
+                                    leftPadding: 10
+                                    topPadding: 8
+                                    bottomPadding: 6
+                                    text: nav.modelData.group || ""
+                                    color: win.theme.colors.textTertiary
                                     font.family: win.theme.popup.font.family
-                                    font.pixelSize: 13
-                                    font.weight: active ? Font.DemiBold : Font.Normal
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                                Rectangle {
+                                    width: parent.width
+                                    height: 32
+                                    radius: 9
+                                    color: nav.active ? win.theme.colors.selected : navMouse.containsMouse ? win.theme.colors.hover : "transparent"
+
+                                    Rectangle { visible: nav.active; width: 3; height: 20; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: win.theme.colors.accent }
+                                    SbGlyph { x: 12; anchors.verticalCenter: parent.verticalCenter; theme: win.theme; text: nav.modelData.icon; font.pixelSize: 18; color: nav.active ? win.theme.colors.accent : win.theme.colors.textSecondary }
+                                    Text { x: 42; anchors.verticalCenter: parent.verticalCenter; text: nav.modelData.label; color: nav.active ? win.theme.colors.text : win.theme.colors.textSecondary; font.family: win.theme.popup.font.family; font.pixelSize: 13 }
+                                    MouseArea {
+                                        id: navMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            win.currentPage = nav.modelData.id
+                                            settingsFlickable.contentY = 0
+                                        }
+                                    }
                                 }
                             }
-
-                            MouseArea {
-                                id: navMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: win.currentPage = modelData.id
-                            }
                         }
-                    }
-
-                    Item { Layout.fillHeight: true }
-
-                    Text {
-                        Layout.leftMargin: 8
-                        text: `v${ControlBus.projectVersion}`
-                        color: win.theme.colors.textTertiary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 11
                     }
                 }
             }
@@ -972,71 +1014,38 @@ Window {
                 Layout.fillHeight: true
                 spacing: 0
 
-                // Top bar
+                // Search bar
                 Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 52
-                    Layout.minimumHeight: 52
-                    Layout.maximumHeight: 52
-                    DragHandler {
-                        target: null
-                        onActiveChanged: if (active) win.startSystemMove()
-                    }
+                    Layout.preferredHeight: 62
+                    DragHandler { target: null; onActiveChanged: if (active) win.startSystemMove() }
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 20
-                        anchors.rightMargin: 14
-                        spacing: 10
+                    TextField {
+                        id: searchField
+                        x: 28; y: 18
+                        width: parent.width - 84
+                        height: 40
+                        leftPadding: 42
+                        placeholderText: qsTr("Search settings, for example “hide date”")
+                        placeholderTextColor: win.theme.colors.textTertiary
+                        color: win.theme.colors.text
+                        font.family: win.theme.popup.font.family
+                        font.pixelSize: 13
+                        verticalAlignment: TextInput.AlignVCenter
+                        text: win.searchText
+                        onTextEdited: win.searchText = text
+                        onAccepted: if (win.searchHits.length > 0) win.goTo(win.searchHits[win.hitIndex])
+                        Keys.onDownPressed: win.hitIndex = Math.min(win.hitIndex + 1, win.searchHits.length - 1)
+                        Keys.onUpPressed: win.hitIndex = Math.max(win.hitIndex - 1, 0)
+                        Keys.onEscapePressed: if (text !== "") win.searchText = ""; else win.closeSettings()
+                        background: Rectangle { radius: 12; color: win.theme.colors.card; border.width: 1; border.color: searchField.activeFocus ? win.theme.colors.accent : win.theme.colors.cardBorder }
 
-                        Text {
-                            Layout.alignment: Qt.AlignVCenter
-                            text: {
-                                for (let i = 0; i < win.navPages.length; i++) {
-                                    if (win.navPages[i].id === win.currentPage)
-                                        return win.navPages[i].label
-                                }
-                                return ""
-                            }
-                            color: win.theme.colors.text
-                            font.family: win.theme.popup.font.family
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Text {
-                            Layout.alignment: Qt.AlignVCenter
-                            visible: win.statusBanner !== ""
-                            text: win.statusBanner
-                            color: win.theme.colors.accent
-                            font.family: win.theme.popup.font.family
-                            font.pixelSize: 11
-                        }
-
+                        SbGlyph { x: 14; anchors.verticalCenter: parent.verticalCenter; theme: win.theme; text: "search"; font.pixelSize: 18; color: win.theme.colors.textTertiary }
                         Rectangle {
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            radius: 14
-                            color: closeSBtn.containsMouse ? win.theme.colors.hover : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "close"
-                                color: win.theme.colors.textSecondary
-                                font.family: win.theme.popup.iconFont.family
-                                font.pixelSize: 16
-                            }
-
-                            MouseArea {
-                                id: closeSBtn
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: win.closeSettings()
-                            }
+                            anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                            width: 52; height: 22; radius: 6
+                            color: win.theme.colors.control
+                            Text { anchors.centerIn: parent; text: "Ctrl K"; color: win.theme.colors.textTertiary; font.family: win.theme.popup.font.family; font.pixelSize: 11 }
                         }
                     }
                 }
@@ -1048,6 +1057,7 @@ Window {
                     Layout.fillHeight: true
                     clip: true
                     contentWidth: width
+                    Layout.topMargin: 6
                     contentHeight: pageBody.implicitHeight + 24
                     boundsBehavior: Flickable.StopAtBounds
 
@@ -1055,14 +1065,342 @@ Window {
 
                     Item {
                         id: pageBody
-                        width: parent.width - 40
-                        x: 20
+                        width: parent.width - 56
+                        x: 28
                         height: implicitHeight
                         implicitHeight: win.currentPage === "general" ? generalPage.implicitHeight
                             : win.currentPage === "appearance" ? appearancePage.implicitHeight
-                            : win.currentPage === "barlayout" ? barLayoutPage.implicitHeight
-                            : win.currentPage === "widgets" ? widgetsPage.implicitHeight
+                            : win.pages[win.currentPage] ? widgetPage.implicitHeight
                             : aboutPage.implicitHeight
+
+                        ParallelAnimation {
+                            id: pageEnter
+                            NumberAnimation { target: widgetPage; property: "opacity"; from: 0; to: 1; duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: pageShift; property: "y"; from: 8; to: 0; duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve }
+                        }
+
+                        // ONE PAGE PER WIDGET, ALSO THE BAR AND CONTROL CENTER
+                        ColumnLayout {
+                            id: widgetPage
+                            readonly property var cards: win.pages[win.currentPage] || []
+                            readonly property var def: win.definitionFor(win.currentPage)
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            visible: def !== null
+                            spacing: 10
+                            transform: Translate { id: pageShift }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: 6
+                                Column {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+                                    Text { text: widgetPage.def?.label ?? ""; color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 26; font.weight: Font.Bold }
+                                    Text { text: widgetPage.def?.subtitle ?? ""; color: win.theme.colors.textTertiary; font.family: win.theme.popup.font.family; font.pixelSize: 13 }
+                                }
+                                Text { visible: !!widgetPage.def?.enabledKey && !widgetPage.def.defaultSlot; text: win.widgetIsEnabled(widgetPage.def) ? qsTr("On") : qsTr("Off"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 13 }
+                                SbPillSwitch { visible: !!widgetPage.def?.enabledKey && !widgetPage.def.defaultSlot; theme: win.theme; checked: win.widgetIsEnabled(widgetPage.def); onToggled: { win.setWidgetEnabled(widgetPage.def, checked); checked = Qt.binding(() => win.widgetIsEnabled(widgetPage.def)) } }
+                            }
+                            Repeater {
+                                model: widgetPage.cards
+                                delegate: SbCard {
+                                    id: group
+                                    required property var modelData
+                                    required property int index
+                                    theme: win.theme
+                                    Timer { id: scrollTo; interval: 120; onTriggered: win.reveal(group) }
+                                    function revealIfAsked(): void {
+                                        if (win.revealSection !== modelData.title)
+                                            return
+                                        open = true
+                                        win.revealSection = ""
+                                        scrollTo.restart()
+                                    }
+                                    Component.onCompleted: revealIfAsked()
+                                    Connections { target: win; function onRevealSectionChanged() { group.revealIfAsked() } }
+                                    icon: modelData.icon; title: modelData.title; summary: modelData.summary
+
+                                    Repeater {
+                                        model: group.modelData.rows
+                                        delegate: SbRow {
+                                            id: opt
+                                            required property var modelData
+                                            readonly property var current: win.readSetting(modelData.k)
+                                            readonly property string note: modelData.t === "hotkey" ? win.hotkeyNote(modelData.k) : ""
+                                            readonly property bool isAuto: modelData.auto !== undefined && current <= 0
+                                            visible: !modelData.dep || win.readSetting(modelData.dep) === (modelData.eq ?? true)
+                                            theme: win.theme
+                                            title: modelData.l
+                                            hint: note || modelData.h
+                                            choices: modelData.c ?? (modelData.t === "position" ? [{ value: "left", label: qsTr("Left") }, { value: "center", label: qsTr("Center") }, { value: "right", label: qsTr("Right") }] : [])
+                                            toggle: !modelData.c && !modelData.t
+                                            value: current
+                                            onPicked: v => win.putSetting(modelData.k, v)
+
+                                            Text {
+                                                visible: opt.modelData.t === "slider"
+                                                text: !visible ? "" : opt.isAuto ? opt.modelData.auto : win.formatValue(opt.modelData, opt.current)
+                                                horizontalAlignment: Text.AlignRight
+                                                Layout.preferredWidth: 64
+                                                color: win.theme.colors.textSecondary
+                                                font.family: win.theme.popup.font.family
+                                                font.pixelSize: 12
+                                                font.features: { "tnum": 1 }
+                                            }
+                                            Loader {
+                                                active: opt.modelData.t === "slider"; visible: active
+                                                sourceComponent: SbSlider {
+                                                    theme: win.theme
+                                                    implicitWidth: 200
+                                                    from: opt.modelData.from; to: opt.modelData.to; stepSize: opt.modelData.step
+                                                    value: opt.isAuto ? opt.modelData.rest : opt.current
+                                                    format: v => opt.isAuto ? opt.modelData.auto : win.formatValue(opt.modelData, v)
+                                                    onMoved: v => win.putSetting(opt.modelData.k, Math.round(v))
+                                                }
+                                            }
+                                            PillButton {
+                                                visible: opt.modelData.auto !== undefined && !opt.isAuto
+                                                text: opt.modelData.auto ?? ""
+                                                onClicked: win.putSetting(opt.modelData.k, 0)
+                                            }
+                                            Loader {
+                                                active: opt.modelData.t === "dropdown"; visible: active
+                                                sourceComponent: SbDropdown {
+                                                    theme: win.theme
+                                                    options: opt.modelData.o
+                                                    value: opt.current
+                                                    onPicked: v => win.putSetting(opt.modelData.k, v)
+                                                }
+                                            }
+                                            Loader {
+                                                active: opt.modelData.t === "text"; visible: active
+                                                sourceComponent: TextField {
+                                                    implicitWidth: 320
+                                                    text: opt.current
+                                                    onTextChanged: if (!activeFocus) cursorPosition = 0
+                                                    Component.onCompleted: cursorPosition = 0
+                                                    color: win.theme.colors.text
+                                                    background: Rectangle { radius: 8; color: win.theme.colors.control }
+                                                    onEditingFinished: {
+                                                        const t = text.trim()
+                                                        if (opt.modelData.k !== "calendarCountryCode")
+                                                            win.putSetting(opt.modelData.k, t)
+                                                        else if (/^[A-Za-z]{2}$/.test(t))
+                                                            win.putSetting(opt.modelData.k, t.toUpperCase())
+                                                        else
+                                                            win.statusBanner = qsTr("Enter a two-letter country code, such as IN or US.")
+                                                    }
+                                                }
+                                            }
+                                            Loader {
+                                                active: opt.modelData.t === "hotkey"; visible: active
+                                                sourceComponent: SbHotkeyPicker {
+                                                    theme: win.theme
+                                                    value: opt.current
+                                                    action: opt.modelData.k
+                                                    defaultValue: ({ wallpapersHotkey: "alt+e", notesTodoHotkey: "alt+shift+n", controlCenterHotkey: "alt+shift+c" })[opt.modelData.k] ?? ""
+                                                    onHotkeyPicked: keys => win.putSetting(opt.modelData.k, keys)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Widget tray and groups
+                                    Loader {
+                                        Layout.fillWidth: true
+                                        Layout.bottomMargin: 8
+                                        active: group.modelData.custom === "arrange"
+                                        visible: active
+                                        sourceComponent: SbWidgetTray {
+                                            theme: win.theme
+                                            widgets: win.barWidgetDefs
+                                            zones: win.widgetZones()
+                                            groups: ControlBus.barWidgetGroups
+                                            onEdited: (zones, groups) => win.applyWidgetZones(zones, groups)
+                                        }
+                                    }
+
+                                    Loader {
+                                        Layout.fillWidth: true
+                                        Layout.bottomMargin: 8
+                                        active: ["panel", "header", "pill"].includes(group.modelData.custom)
+                                        visible: active
+                                        sourceComponent: group.modelData.custom === "panel" ? panelEditor
+                                            : group.modelData.custom === "header" ? headerEditor : pillEditor
+                                    }
+
+                                    Component {
+                                        id: panelEditor
+                                        SbSectionList {
+                                            // Side by side, the two sections share one row and one switch
+                                            readonly property bool joined: ControlBus.prefs.ccSliderStyle === "vertical" && ControlBus.prefs.ccSideBySide
+                                                && ControlBus.controlCenterHiddenSections.includes("connectivity") === ControlBus.controlCenterHiddenSections.includes("sliders")
+                                            theme: win.theme
+                                            items: (joined ? [{ id: "sliders", label: qsTr("Wi-Fi, Bluetooth, sound and display"), glyph: "tune" }]
+                                                    : [{ id: "connectivity", label: qsTr("Wi-Fi and Bluetooth"), glyph: "wifi" },
+                                                        { id: "sliders", label: qsTr("Sound and display"), glyph: "tune" }])
+                                                .concat([{ id: "toggles", label: qsTr("Quick tiles"), glyph: "grid_view" },
+                                                    { id: "media", label: qsTr("Media player"), glyph: "music_note" },
+                                                    { id: "utilities", label: qsTr("Focus and time"), glyph: "timer" },
+                                                    { id: "notifications", label: qsTr("Notifications"), glyph: "notifications" }])
+                                            order: ControlBus.controlCenterOrder.sections
+                                            hidden: ControlBus.controlCenterHiddenSections.concat(ControlBus.prefs.ccShowMedia ? [] : ["media"])
+                                            onEdited: (order, hidden) => {
+                                                if (!joined) {
+                                                    ControlBus.setSections(order, hidden)
+                                                    return
+                                                }
+                                                const off = hidden.filter(id => id !== "connectivity")
+                                                if (off.includes("sliders"))
+                                                    off.push("connectivity")
+                                                ControlBus.setSections(order, off)
+                                            }
+                                        }
+                                    }
+                                    Component {
+                                        id: headerEditor
+                                        SbTileEditor {
+                                            theme: win.theme
+                                            locked: ["settings"]
+                                            limit: 4
+                                            tiles: [{ id: "arrange", label: qsTr("Arrange"), glyph: "drag_indicator" },
+                                                { id: "settings", label: qsTr("Settings"), glyph: "settings" },
+                                                { id: "power", label: qsTr("Power"), glyph: "power_settings_new" },
+                                                { id: "lock", label: qsTr("Lock"), glyph: "lock" },
+                                                { id: "snip", label: qsTr("Snip"), glyph: "screenshot_region" },
+                                                { id: "theme", label: qsTr("Theme"), glyph: "palette" },
+                                                { id: "mute", label: qsTr("Mute"), glyph: "volume_off" },
+                                                { id: "taskManager", label: qsTr("Task Manager"), glyph: "monitoring" }]
+                                            active: ControlBus.ccHeaderButtons
+                                            activeTitle: qsTr("In the header · up to four")
+                                            onEdited: next => ControlBus.setSetting("ccHeaderButtons", Array.from(next))
+                                        }
+                                    }
+                                    Component {
+                                        id: pillEditor
+                                        SbTileEditor {
+                                            readonly property var keys: ({ network: "pillNetwork", bluetooth: "pillBluetooth", volume: "pillVolume" })
+                                            theme: win.theme
+                                            activeTitle: qsTr("In the pill · drag to reorder")
+                                            tiles: [{ id: "network", label: qsTr("Network"), glyph: "wifi" },
+                                                { id: "bluetooth", label: qsTr("Bluetooth"), glyph: "bluetooth" },
+                                                { id: "volume", label: qsTr("Volume"), glyph: "volume_up" }]
+                                            active: ControlBus.prefs.pillOrder.filter(id => ControlBus.prefs[keys[id]])
+                                            onEdited: next => {
+                                                const order = Array.from(next)
+                                                ControlBus.setPref("pillOrder", order.concat(Object.keys(keys).filter(id => !order.includes(id))))
+                                                for (const id in keys)
+                                                    ControlBus.setPref(keys[id], order.includes(id))
+                                            }
+                                        }
+                                    }
+
+                                    // Quick tiles: a drag-and-drop picker
+                                    Loader {
+                                        Layout.fillWidth: true
+                                        Layout.bottomMargin: 8
+                                        active: group.modelData.custom === "tiles"
+                                        visible: active
+                                        sourceComponent: SbTileEditor {
+                                            readonly property var meta: ({
+                                                nightLight: [qsTr("Night light"), "nightlight"], theme: [qsTr("Dark or light theme"), "palette"],
+                                                microphone: [qsTr("Microphone mute"), "mic"], dnd: [qsTr("Do not disturb"), "do_not_disturb_on"],
+                                                snip: [qsTr("Screen snip"), "screenshot_region"], mute: [qsTr("Mute"), "volume_off"],
+                                                keepAwake: [qsTr("Keep awake"), "coffee"], lock: [qsTr("Lock PC"), "lock"],
+                                                taskManager: [qsTr("Task Manager"), "monitoring"], record: [qsTr("Screen recording"), "videocam"],
+                                                cast: [qsTr("Cast"), "cast"], airplane: [qsTr("Airplane mode"), "flight"],
+                                                hotspot: [qsTr("Hotspot"), "wifi_tethering"], batterySaver: [qsTr("Battery saver"), "battery_saver"]
+                                            })
+                                            theme: win.theme
+                                            tiles: Object.keys(meta).map(id => ({ id: id, label: meta[id][0], glyph: meta[id][1] }))
+                                            active: ControlBus.controlCenterQuickTiles
+                                            onEdited: next => ControlBus.setQuickTiles(next)
+                                        }
+                                    }
+
+                                    // Muted notification apps
+                                    SbRow {
+                                        visible: group.modelData.custom === "muted"
+                                        theme: win.theme
+                                        title: qsTr("Muted apps")
+                                        hint: ControlBus.controlCenterMutedApps.length > 0 ? qsTr("Click an app to unmute it.") : qsTr("None. Mute an app from its header in Control Center.")
+                                    }
+                                    Flow {
+                                        visible: group.modelData.custom === "muted" && ControlBus.controlCenterMutedApps.length > 0
+                                        Layout.fillWidth: true
+                                        Layout.bottomMargin: 8
+                                        spacing: 6
+                                        Repeater {
+                                            model: ControlBus.controlCenterMutedApps
+                                            delegate: PillButton {
+                                                required property string modelData
+                                                text: `${modelData} ×`
+                                                onClicked: ControlBus.unmuteNotifApp(modelData)
+                                            }
+                                        }
+                                    }
+
+                                    // World clocks
+                                    ColumnLayout {
+                                        visible: group.modelData.custom === "zones"
+                                        spacing: 0
+                                Repeater {
+                                    model: ControlBus.clockTimeZones
+                                    delegate: SbRow {
+                                        id: zoneRow
+                                        required property var modelData
+                                        required property int index
+                                        theme: win.theme
+                                        title: typeof modelData === "string" ? modelData : (modelData.label || modelData.zone)
+                                        hint: typeof modelData === "string" ? "" : modelData.zone
+                                        PillButton { text: qsTr("Remove"); onClicked: ControlBus.removeClockTimeZone(zoneRow.index) }
+                                    }
+                                }
+                                SbRow {
+                                    theme: win.theme; title: qsTr("Add a time zone"); hint: qsTr("Up to eight, using IANA names.")
+                                    TextField { implicitWidth: 150; placeholderText: "Asia/Tokyo"; placeholderTextColor: win.theme.colors.textTertiary; color: win.theme.colors.text; text: win.timeZoneInput; onTextEdited: win.timeZoneInput = text; onAccepted: win.addTimeZone(); background: Rectangle { radius: 8; color: win.theme.colors.control } }
+                                    TextField { implicitWidth: 120; placeholderText: qsTr("Label (optional)"); placeholderTextColor: win.theme.colors.textTertiary; color: win.theme.colors.text; text: win.timeZoneLabelInput; onTextEdited: win.timeZoneLabelInput = text; onAccepted: win.addTimeZone(); background: Rectangle { radius: 8; color: win.theme.colors.control } }
+                                    PillButton { text: qsTr("Add"); primary: true; onClicked: win.addTimeZone() }
+                                }
+                                    }
+
+                                    // City search
+                                    SbRow {
+                                        visible: group.modelData.custom === "city"
+                                        theme: win.theme; title: qsTr("City"); hint: win.searchError || ControlBus.weatherCity || qsTr("Search to set your city.")
+                                        TextField { id: cityInput; implicitWidth: 200; placeholderText: qsTr("Search new city…"); placeholderTextColor: win.theme.colors.textTertiary; color: win.theme.colors.text; onAccepted: win.searchCity(text); background: Rectangle { radius: 8; color: win.theme.colors.control } }
+                                        PillButton { text: win.searchingCity ? qsTr("Searching…") : qsTr("Search"); onClicked: win.searchCity(cityInput.text) }
+                                    }
+                                    Repeater {
+                                        model: group.modelData.custom === "city" ? win.searchResults : []
+                                        delegate: PillButton {
+                                            required property var modelData
+                                            text: modelData.label
+                                            onClicked: { ControlBus.setWeatherLocation(modelData.label, modelData.lat, modelData.lon); win.searchResults = [] }
+                                        }
+                                    }
+
+                                    PillButton { visible: group.modelData.custom === "folder"; text: qsTr("Browse for folder"); onClicked: folderPicker.run(); Layout.bottomMargin: 8 }
+                                }
+                            }
+
+                            PillButton {
+                                Layout.alignment: Qt.AlignRight
+                                text: qsTr("Reset this page to default")
+                                onClicked: {
+                                    const positions = Object.assign({}, ControlBus.barWidgetPositions)
+                                    delete positions[win.currentPage]
+                                    ControlBus.setSetting("barWidgetPositions", positions)
+                                    ControlBus.resetKeys(widgetPage.cards.flatMap(c => c.rows.map(r => r.k)).filter(k => !k.startsWith("section:"))
+                                    .concat(win.currentPage === "clock" ? ["clockShowIcon"] : [],
+                                        win.currentPage === "controlcenter" ? ["controlCenterQuickTiles", "controlCenterHiddenSections", "controlCenterOrder", "ccShowMedia", "ccHeaderButtons"] : [],
+                                        win.currentPage === "statuspill" ? ["pillNetwork", "pillBluetooth", "pillVolume", "pillOrder"] : [],
+                                        win.currentPage === "barlayout" ? ["barWidgetOrder", "barWidgetPositions", "barWidgetGroups"] : []))
+                                }
+                            }
+                        }
 
                         // GENERAL
                         ColumnLayout {
@@ -1103,7 +1441,7 @@ Window {
                                             Layout.fillWidth: true
                                             spacing: 2
                                             Text {
-                                                text: qsTr("Welcome & Setup Wizard")
+                                                text: qsTr("Welcome and setup wizard")
                                                 color: win.theme.colors.text
                                                 font.family: win.theme.popup.font.family
                                                 font.pixelSize: 13
@@ -1117,7 +1455,7 @@ Window {
                                             }
                                         }
                                         PillButton {
-                                            text: qsTr("Open Wizard")
+                                            text: qsTr("Open wizard")
                                             onClicked: {
                                                 win.closeSettings()
                                                 ControlBus.openOnboardingOn(win.screen)
@@ -1158,7 +1496,7 @@ Window {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Text {
-                                            text: qsTr("Settings File")
+                                            text: qsTr("Settings file")
                                             color: win.theme.colors.textSecondary
                                             font.family: win.theme.popup.font.family
                                             font.pixelSize: 12
@@ -1180,24 +1518,35 @@ Window {
                                             Layout.fillWidth: true
                                             spacing: 2
                                             Text {
-                                                text: qsTr("Restore Default Settings")
+                                                text: qsTr("Restore default settings")
                                                 color: win.theme.colors.text
                                                 font.family: win.theme.popup.font.family
                                                 font.pixelSize: 13
                                                 font.weight: Font.Medium
                                             }
                                             Text {
-                                                text: qsTr("Resets theme, widgets, weather and behavior to defaults.")
+                                                text: qsTr("Resets appearance, widgets, shortcuts and behavior. Keeps your city, events, world clocks, muted apps and wallpaper folder.")
+                                                width: parent.width
+                                                wrapMode: Text.WordWrap
                                                 color: win.theme.colors.textSecondary
                                                 font.family: win.theme.popup.font.family
                                                 font.pixelSize: 11
                                             }
                                         }
                                         PillButton {
-                                            text: qsTr("Reset Defaults")
+                                            id: resetButton
+                                            property bool confirming: false
+                                            text: confirming ? qsTr("Click again to reset") : qsTr("Reset defaults")
+                                            Timer { id: resetConfirmTimer; interval: 3000; onTriggered: resetButton.confirming = false }
                                             onClicked: {
+                                                if (!resetButton.confirming) {
+                                                    resetButton.confirming = true
+                                                    resetConfirmTimer.restart()
+                                                    return
+                                                }
+                                                resetButton.confirming = false
+                                                resetConfirmTimer.stop()
                                                 ControlBus.resetToDefaults(true)
-                                                folderField.text = ""
                                                 win.statusBanner = qsTr("Defaults restored")
                                             }
                                         }
@@ -1231,7 +1580,7 @@ Window {
                                     spacing: 12
 
                                     Text {
-                                        text: qsTr("Theme Mode")
+                                        text: qsTr("Theme mode")
                                         color: win.theme.colors.text
                                         font.family: win.theme.popup.font.family
                                         font.pixelSize: 13
@@ -1244,7 +1593,7 @@ Window {
 
                                         Repeater {
                                             model: [
-                                                { id: "wallpaper", label: qsTr("Wallpaper Accent") },
+                                                { id: "wallpaper", label: qsTr("Wallpaper accent") },
                                                 { id: "dark", label: qsTr("Dark") },
                                                 { id: "light", label: qsTr("Light") }
                                             ]
@@ -1261,39 +1610,17 @@ Window {
                                     Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
 
                                     Text {
-                                        text: qsTr("Accent Color")
+                                        text: qsTr("Accent color")
                                         color: win.theme.colors.text
                                         font.family: win.theme.popup.font.family
                                         font.pixelSize: 13
                                         font.weight: Font.DemiBold
                                     }
 
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-
-                                        PillButton {
-                                            text: qsTr("Auto")
-                                            primary: ControlBus.customAccent === ""
-                                            onClicked: ControlBus.setSetting("customAccent", "")
-                                        }
-
-                                        Repeater {
-                                            model: ["#60A5FA", "#A78BFA", "#F472B6", "#34D399", "#FBBF24", "#FB7185"]
-                                            delegate: Rectangle {
-                                                required property string modelData
-                                                width: 26; height: 26; radius: 13
-                                                color: modelData
-                                                border.width: ControlBus.customAccent === modelData ? 2.5 : 1
-                                                border.color: ControlBus.customAccent === modelData ? win.theme.colors.text : win.theme.colors.border
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: ControlBus.setSetting("customAccent", modelData)
-                                                }
-                                            }
-                                        }
+                                    SbAccentPicker {
+                                        theme: win.theme
+                                        value: ControlBus.customAccent
+                                        onPicked: hex => ControlBus.setSetting("customAccent", hex)
                                     }
 
                                     Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
@@ -1301,7 +1628,7 @@ Window {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Text {
-                                            text: qsTr("Bar & Popup Surface Opacity")
+                                            text: qsTr("Bar and popup opacity")
                                             color: win.theme.colors.text
                                             font.family: win.theme.popup.font.family
                                             font.pixelSize: 13
@@ -1316,6 +1643,8 @@ Window {
                                     }
 
                                     SbSlider {
+                                        theme: win.theme
+                                        format: v => Math.round(v * 100) + "%"
                                         Layout.fillWidth: true
                                         from: 0.45
                                         to: 0.95
@@ -1326,119 +1655,6 @@ Window {
 
                                 }
                             }
-                        }
-
-                        // BAR LAYOUT & VISUAL STYLE
-                        ColumnLayout {
-                            id: barLayoutPage
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            property real yShift: win.currentPage === "barlayout" ? 0 : 8
-                            visible: opacity > 0.01
-                            opacity: win.currentPage === "barlayout" ? 1 : 0
-                            transform: Translate { y: barLayoutPage.yShift }
-                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionFadeInCurve } }
-                            Behavior on yShift { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                            spacing: 10
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 2
-                                text: qsTr("Adjust how the bar and its popups are shaped, spaced, and sized.")
-                                color: win.theme.colors.textSecondary
-                                font.family: win.theme.popup.font.family
-                                font.pixelSize: 12
-                                wrapMode: Text.WordWrap
-                            }
-
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: barShapeCol.implicitHeight + 28
-                                ColumnLayout {
-                                    id: barShapeCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 12
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-                                        Text {
-                                            text: qsTr("Bar Shape")
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 14
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: qsTr("Control the floating style, spacing, and outer outline.")
-                                            color: win.theme.colors.textSecondary
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 11
-                                        }
-                                    }
-
-                                    ToggleRow {
-                                        title: qsTr("Outline border")
-                                        subtitle: qsTr("Draw a thin border around the bar.")
-                                        checked: ControlBus.barShowBorder
-                                        onToggled: v => ControlBus.setSetting("barShowBorder", v)
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Text { text: qsTr("Top edge gap"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            Item { Layout.fillWidth: true }
-                                            Text { text: ControlBus.barRailHeight === 0 ? qsTr("Floating") : `${ControlBus.barRailHeight}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                        }
-                                        SbSlider { Layout.fillWidth: true; from: 0; to: 8; stepSize: 1; value: ControlBus.barRailHeight; onMoved: v => ControlBus.setSetting("barRailHeight", Math.round(v)) }
-                                        Text { Layout.fillWidth: true; text: qsTr("Set to 0 for a clean floating bar, or raise to attach a thin strip along the top edge."); color: win.theme.colors.textTertiary; font.family: win.theme.popup.font.family; font.pixelSize: 10; wrapMode: Text.WordWrap }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Text { text: qsTr("Gap between widgets"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.barSpacing}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                        }
-                                        SbSlider { Layout.fillWidth: true; from: 2; to: 16; stepSize: 1; value: ControlBus.barSpacing; onMoved: v => ControlBus.setSetting("barSpacing", Math.round(v)) }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Text { text: qsTr("Side padding"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.barPadding}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                        }
-                                        SbSlider { Layout.fillWidth: true; from: 4; to: 24; stepSize: 1; value: ControlBus.barPadding; onMoved: v => ControlBus.setSetting("barPadding", Math.round(v)) }
-                                        Text { Layout.fillWidth: true; text: qsTr("Space inside the left and right ends of the bar."); color: win.theme.colors.textTertiary; font.family: win.theme.popup.font.family; font.pixelSize: 10 }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Text { text: qsTr("Corner roundness"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.barRadius}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                        }
-                                        SbSlider { Layout.fillWidth: true; from: 8; to: 24; stepSize: 1; value: ControlBus.barRadius; onMoved: v => ControlBus.setSetting("barRadius", Math.round(v)) }
-                                    }
-                                }
-                            }
-
                             Card {
                                 Layout.fillWidth: true
                                 implicitHeight: barTextCol.implicitHeight + 28
@@ -1452,7 +1668,7 @@ Window {
                                         Layout.fillWidth: true
                                         spacing: 2
                                         Text {
-                                            text: qsTr("Popups & Text Size")
+                                            text: qsTr("Popups and text size")
                                             color: win.theme.colors.text
                                             font.family: win.theme.popup.font.family
                                             font.pixelSize: 14
@@ -1474,9 +1690,9 @@ Window {
                                             Layout.fillWidth: true
                                             Text { text: qsTr("Popup corner roundness"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
                                             Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.popupRadius}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                            Text { text: `${ControlBus.popupRadius} px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
                                         }
-                                        SbSlider { Layout.fillWidth: true; from: 10; to: 24; stepSize: 1; value: ControlBus.popupRadius; onMoved: v => ControlBus.setSetting("popupRadius", Math.round(v)) }
+                                        SbSlider { theme: win.theme; format: v => Math.round(v) + " px"; Layout.fillWidth: true; from: 10; to: 24; stepSize: 1; value: ControlBus.popupRadius; onMoved: v => ControlBus.setSetting("popupRadius", Math.round(v)) }
                                     }
 
                                     ColumnLayout {
@@ -1486,9 +1702,9 @@ Window {
                                             Layout.fillWidth: true
                                             Text { text: qsTr("Bar text size"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
                                             Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.barFontSize}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                            Text { text: `${ControlBus.barFontSize} px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
                                         }
-                                        SbSlider { Layout.fillWidth: true; from: 11; to: 16; stepSize: 1; value: ControlBus.barFontSize; onMoved: v => ControlBus.setSetting("barFontSize", Math.round(v)) }
+                                        SbSlider { theme: win.theme; format: v => Math.round(v) + " px"; Layout.fillWidth: true; from: 11; to: 16; stepSize: 1; value: ControlBus.barFontSize; onMoved: v => ControlBus.setSetting("barFontSize", Math.round(v)) }
                                     }
 
                                     ColumnLayout {
@@ -1498,9 +1714,9 @@ Window {
                                             Layout.fillWidth: true
                                             Text { text: qsTr("Popup text size"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
                                             Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.popupFontSize}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                            Text { text: `${ControlBus.popupFontSize} px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
                                         }
-                                        SbSlider { Layout.fillWidth: true; from: 11; to: 16; stepSize: 1; value: ControlBus.popupFontSize; onMoved: v => ControlBus.setSetting("popupFontSize", Math.round(v)) }
+                                        SbSlider { theme: win.theme; format: v => Math.round(v) + " px"; Layout.fillWidth: true; from: 11; to: 16; stepSize: 1; value: ControlBus.popupFontSize; onMoved: v => ControlBus.setSetting("popupFontSize", Math.round(v)) }
                                     }
 
                                     ColumnLayout {
@@ -1510,1791 +1726,36 @@ Window {
                                             Layout.fillWidth: true
                                             Text { text: qsTr("Bar icon size"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
                                             Item { Layout.fillWidth: true }
-                                            Text { text: `${ControlBus.barIconSize}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                            Text { text: `${ControlBus.barIconSize} px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 11; font.weight: Font.DemiBold }
                                         }
-                                        SbSlider { Layout.fillWidth: true; from: 13; to: 20; stepSize: 1; value: ControlBus.barIconSize; onMoved: v => ControlBus.setSetting("barIconSize", Math.round(v)) }
+                                        SbSlider { theme: win.theme; format: v => Math.round(v) + " px"; Layout.fillWidth: true; from: 13; to: 20; stepSize: 1; value: ControlBus.barIconSize; onMoved: v => ControlBus.setSetting("barIconSize", Math.round(v)) }
                                     }
                                 }
                             }
+Card {
+ Layout.fillWidth: true
+ implicitHeight: motionCol.implicitHeight + 28
+                                ColumnLayout {
+                                    id: motionCol
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 10
+
+                                    SbPrefRows {
+                                        theme: win.theme
+                                        title: qsTr("Font and motion")
+                                        rows: [
+                                            { key: "fontFamily", label: qsTr("Font"), hint: qsTr("Used on the bar and in popups."), choices: [{ value: "Google Sans", label: "Google Sans" }, { value: "Segoe UI", label: "Segoe UI" }, { value: "Bahnschrift", label: "Bahnschrift" }] },
+                                            { key: "motionScale", label: qsTr("Animation speed"), hint: qsTr("How quickly things open and move."), choices: [{ value: 0.6, label: qsTr("Fast") }, { value: 1.0, label: qsTr("Normal") }, { value: 1.35, label: qsTr("Relaxed") }] },
+                                            { key: "reduceMotion", label: qsTr("Reduce motion"), hint: qsTr("Panels and highlights change instantly instead of sliding.") }
+                                        ]
+                                        resetKeys: ["fontFamily", "motionScale", "reduceMotion"]
+                                    }
+                                }
+}
                         }
 
-                        // WIDGETS
-                        ColumnLayout {
-                            id: widgetsPage
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            property real yShift: win.currentPage === "widgets" ? 0 : 8
-                            visible: opacity > 0.01
-                            opacity: win.currentPage === "widgets" ? 1 : 0
-                            transform: Translate { y: widgetsPage.yShift }
-                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionFadeInCurve } }
-                            Behavior on yShift { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                            spacing: 10
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Text {
-                                        text: qsTr("Widgets")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 14
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Click any widget to move it, toggle it, or adjust its options.")
-                                        color: win.theme.colors.textSecondary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 11
-                                        wrapMode: Text.WordWrap
-                                    }
-                                }
-                                PillButton {
-                                    text: qsTr("Reset")
-                                    onClicked: {
-                                        ControlBus.setSetting("barWidgetPositions", ({}))
-                                        for (const widget of win.barWidgetDefs)
-                                            ControlBus.setSetting(widget.enabledKey, widget.defaultEnabled)
-                                        ControlBus.setSetting("hotCornersEnabled", true)
-                                    }
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 2
-                                Layout.topMargin: 4
-                                text: qsTr("Bar Widgets")
-                                color: win.theme.colors.textSecondary
-                                font.family: win.theme.popup.font.family
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                            }
-
-                            // Weather widget preferences — expandable without leaving Widgets.
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: weatherWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: weatherWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("weather")
-                                        expanded: win.expandedWidget === "weather"
-                                        onActivated: win.expandedWidget = expanded ? "" : "weather"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "weather" ? weatherPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: weatherPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "weather" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            WidgetPositionRow { widgetId: "weather" }
-                                            HotkeyPicker {
-                                                label: qsTr("Toggle hotkey")
-                                                value: ControlBus.weatherHotkey
-                                                defaultValue: ""
-                                                onHotkeyPicked: keys => ControlBus.setSetting("weatherHotkey", keys)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                text: qsTr("Choose the forecast units, city and bar label.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Show City Name in Bar")
-                                                checked: ControlBus.weatherShowLocation
-                                                onToggled: v => ControlBus.setSetting("weatherShowLocation", v)
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: qsTr("Temperature Units")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                PillButton {
-                                                    text: qsTr("°C Metric")
-                                                    primary: ControlBus.weatherUnits === "metric"
-                                                    onClicked: {
-                                                        ControlBus.setSetting("weatherUnits", "metric")
-                                                        ControlBus.weatherRefreshRequested()
-                                                    }
-                                                }
-                                                PillButton {
-                                                    text: qsTr("°F Imperial")
-                                                    primary: ControlBus.weatherUnits === "imperial"
-                                                    onClicked: {
-                                                        ControlBus.setSetting("weatherUnits", "imperial")
-                                                        ControlBus.weatherRefreshRequested()
-                                                    }
-                                                }
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: ControlBus.weatherCity !== ""
-                                                        ? qsTr("Current City: %1").arg(ControlBus.weatherCity)
-                                                        : qsTr("Current City: Not set")
-                                                    color: win.theme.colors.accent
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.DemiBold
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                PillButton {
-                                                    text: qsTr("Refresh")
-                                                    onClicked: ControlBus.weatherRefreshRequested()
-                                                }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 8
-                                                Rectangle {
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: sCityInput.activeFocus ? win.theme.colors.accent : win.theme.colors.controlBorder
-                                                    TextField {
-                                                        id: sCityInput
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 10
-                                                        anchors.rightMargin: 10
-                                                        background: null
-                                                        placeholderText: qsTr("Search new city…")
-                                                        placeholderTextColor: win.theme.colors.textTertiary
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                        onAccepted: win.searchCity(text)
-                                                    }
-                                                }
-                                                PillButton {
-                                                    text: win.searchingCity ? qsTr("Searching…") : qsTr("Search")
-                                                    primary: true
-                                                    onClicked: win.searchCity(sCityInput.text)
-                                                }
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                visible: win.searchError !== ""
-                                                text: win.searchError
-                                                color: win.theme.colors.warning
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                                wrapMode: Text.WordWrap
-                                            }
-                                            Repeater {
-                                                model: win.searchResults
-                                                delegate: Rectangle {
-                                                    required property var modelData
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 36
-                                                    radius: 8
-                                                    color: srMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.backgroundSecondary
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.cardBorder
-                                                    Text {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        anchors.left: parent.left
-                                                        anchors.leftMargin: 10
-                                                        text: modelData.label
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                    }
-                                                    MouseArea {
-                                                        id: srMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            ControlBus.setWeatherLocation(modelData.label, modelData.lat, modelData.lon)
-                                                            win.searchResults = []
-                                                            win.statusBanner = qsTr("City updated")
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            // Clock widget and its own preferences
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: clockWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: clockWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("clock")
-                                        expanded: win.expandedWidget === "clock"
-                                        onActivated: win.expandedWidget = expanded ? "" : "clock"
-                                    }
-
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "clock" ? clockPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: clockPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "clock" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-
-                                            WidgetPositionRow { widgetId: "clock" }
-                                            HotkeyPicker {
-                                                label: qsTr("Toggle hotkey")
-                                                value: ControlBus.clockHotkey
-                                                defaultValue: ""
-                                                onHotkeyPicked: keys => ControlBus.setSetting("clockHotkey", keys)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Show Date in Bar")
-                                                checked: ControlBus.clockShowDate
-                                                onToggled: v => ControlBus.setSetting("clockShowDate", v)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("24-Hour Format")
-                                                checked: ControlBus.clock24Hour
-                                                onToggled: v => ControlBus.setSetting("clock24Hour", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                text: qsTr("World clocks")
-                                                color: win.theme.colors.text
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 13
-                                                font.weight: Font.DemiBold
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Add up to eight time zones using IANA names.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                                wrapMode: Text.WordWrap
-                                            }
-                                            Repeater {
-                                                model: ControlBus.clockTimeZones
-                                                delegate: RowLayout {
-                                                    required property var modelData
-                                                    required property int index
-                                                    Layout.fillWidth: true
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: typeof modelData === "string" ? modelData : (modelData.label || modelData.zone) + "  ·  " + modelData.zone
-                                                        color: win.theme.colors.textSecondary
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                        elide: Text.ElideRight
-                                                    }
-                                                    PillButton {
-                                                        text: qsTr("Remove")
-                                                        onClicked: ControlBus.removeClockTimeZone(index)
-                                                    }
-                                                }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 8
-                                                Rectangle {
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.controlBorder
-                                                    TextField {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 10
-                                                        anchors.rightMargin: 10
-                                                        background: null
-                                                        placeholderText: qsTr("Asia/Tokyo")
-                                                        placeholderTextColor: win.theme.colors.textTertiary
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                        text: win.timeZoneInput
-                                                        onTextEdited: win.timeZoneInput = text
-                                                        onAccepted: win.addTimeZone()
-                                                    }
-                                                }
-                                                Rectangle {
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.controlBorder
-                                                    TextField {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 10
-                                                        anchors.rightMargin: 10
-                                                        background: null
-                                                        placeholderText: qsTr("Label (optional)")
-                                                        placeholderTextColor: win.theme.colors.textTertiary
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                        text: win.timeZoneLabelInput
-                                                        onTextEdited: win.timeZoneLabelInput = text
-                                                        onAccepted: win.addTimeZone()
-                                                    }
-                                                }
-                                                PillButton {
-                                                    text: qsTr("Add")
-                                                    primary: true
-                                                    onClicked: win.addTimeZone()
-                                                }
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                text: qsTr("Calendar preferences")
-                                                color: win.theme.colors.text
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 13
-                                                font.weight: Font.DemiBold
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Show Week Numbers")
-                                                checked: ControlBus.calendarShowWeekNumbers
-                                                onToggled: v => ControlBus.setSetting("calendarShowWeekNumbers", v)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Show Upcoming Events")
-                                                subtitle: qsTr("Show the next few events below the calendar.")
-                                                checked: ControlBus.calendarShowUpcomingEvents
-                                                onToggled: v => ControlBus.setSetting("calendarShowUpcomingEvents", v)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Highlight Public Holidays")
-                                                subtitle: qsTr("Uses the selected country's public-holiday calendar.")
-                                                checked: ControlBus.calendarShowPublicHolidays
-                                                onToggled: v => {
-                                                    ControlBus.setSetting("calendarShowPublicHolidays", v)
-                                                                                            }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: qsTr("Week starts")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                PillButton {
-                                                    text: qsTr("Auto")
-                                                    primary: ControlBus.calendarFirstDayOfWeek === -1
-                                                    onClicked: ControlBus.setSetting("calendarFirstDayOfWeek", -1)
-                                                }
-                                                PillButton {
-                                                    text: qsTr("Sun")
-                                                    primary: ControlBus.calendarFirstDayOfWeek === 0
-                                                    onClicked: ControlBus.setSetting("calendarFirstDayOfWeek", 0)
-                                                }
-                                                PillButton {
-                                                    text: qsTr("Mon")
-                                                    primary: ControlBus.calendarFirstDayOfWeek === 1
-                                                    onClicked: ControlBus.setSetting("calendarFirstDayOfWeek", 1)
-                                                }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: qsTr("Holiday country")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Rectangle {
-                                                    Layout.preferredWidth: 70
-                                                    Layout.preferredHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.controlBorder
-                                                    TextField {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 8
-                                                        anchors.rightMargin: 8
-                                                        background: null
-                                                        maximumLength: 2
-                                                        text: win.countryCodeInput
-                                                        onTextEdited: win.countryCodeInput = text
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                        horizontalAlignment: TextInput.AlignHCenter
-                                                    }
-                                                }
-                                                PillButton {
-                                                    text: qsTr("Apply")
-                                                    onClicked: win.saveCalendarCountry()
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Media widget preferences — kept alongside the bar layout.
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: mediaWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: mediaWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("media")
-                                        expanded: win.expandedWidget === "media"
-                                        onActivated: win.expandedWidget = expanded ? "" : "media"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "media" ? mediaPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: mediaPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "media" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            WidgetPositionRow { widgetId: "media" }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                text: qsTr("Control album colors, audio visualizers, and synced lyrics.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Dynamic Artwork Accent")
-                                                subtitle: qsTr("Extract the accent color from album artwork.")
-                                                checked: ControlBus.mediaDynamicAccent
-                                                onToggled: v => ControlBus.setSetting("mediaDynamicAccent", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Depth Color Backdrop")
-                                                subtitle: qsTr("Tint the media popup with a soft album-colored gradient.")
-                                                checked: ControlBus.mediaShowDepthColor
-                                                onToggled: v => ControlBus.setSetting("mediaShowDepthColor", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Audio Visualizer")
-                                                subtitle: qsTr("Show an audio visualizer in the media popout.")
-                                                checked: ControlBus.mediaShowVisualizer && ControlBus.mediaVisualizerPreset !== "none"
-                                                onToggled: v => {
-                                                    ControlBus.setSetting("mediaShowVisualizer", v)
-                                                    if (v && ControlBus.mediaVisualizerPreset === "none")
-                                                        ControlBus.setSetting("mediaVisualizerPreset", "bars")
-                                                }
-                                            }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                visible: ControlBus.mediaShowVisualizer
-                                                spacing: 8
-                                                Text {
-                                                    text: qsTr("Visualizer style")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                Flow {
-                                                    Layout.fillWidth: true
-                                                    spacing: 6
-                                                    Repeater {
-                                                        model: [
-                                                            { value: "bars", label: qsTr("Bars") },
-                                                            { value: "mirror", label: qsTr("Mirror") },
-                                                            { value: "waves", label: qsTr("Waves") },
-                                                            { value: "dots", label: qsTr("Dots") },
-                                                            { value: "none", label: qsTr("None") }
-                                                        ]
-                                                        delegate: Rectangle {
-                                                            required property var modelData
-                                                            readonly property bool active: ControlBus.mediaVisualizerPreset === modelData.value
-                                                            implicitWidth: Math.max(54, visPillLbl.implicitWidth + 16)
-                                                            implicitHeight: 24
-                                                            radius: 8
-                                                            color: active ? Qt.alpha(win.theme.colors.accent, 0.16)
-                                                                : (visPillMouse.containsMouse ? win.theme.colors.control : "transparent")
-                                                            border.width: 1
-                                                            border.color: active ? win.theme.colors.accent : win.theme.colors.controlBorder
-                                                            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                                                            Text {
-                                                                id: visPillLbl
-                                                                anchors.centerIn: parent
-                                                                text: parent.modelData.label
-                                                                color: parent.active ? win.theme.colors.accent : win.theme.colors.textSecondary
-                                                                font.family: win.theme.popup.font.family
-                                                                font.pixelSize: 10
-                                                                font.weight: parent.active ? Font.DemiBold : Font.Normal
-                                                            }
-                                                            MouseArea {
-                                                                id: visPillMouse
-                                                                anchors.fill: parent
-                                                                hoverEnabled: true
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: {
-                                                                    ControlBus.setSetting("mediaVisualizerPreset", parent.modelData.value)
-                                                                    ControlBus.setSetting("mediaShowVisualizer", parent.modelData.value !== "none")
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    visible: ControlBus.mediaVisualizerPreset !== "none"
-                                                    Text {
-                                                        text: qsTr("Sensitivity")
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                    }
-                                                    Item { Layout.fillWidth: true }
-                                                    Text {
-                                                        text: `${ControlBus.mediaVisualizerSensitivity}%`
-                                                        color: win.theme.colors.accent
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 11
-                                                    }
-                                                }
-                                                SbSlider {
-                                                    Layout.fillWidth: true
-                                                    visible: ControlBus.mediaVisualizerPreset !== "none"
-                                                    from: 20
-                                                    to: 150
-                                                    stepSize: 2
-                                                    value: ControlBus.mediaVisualizerSensitivity
-                                                    onMoved: v => ControlBus.setSetting("mediaVisualizerSensitivity", Math.round(v / 2) * 2)
-                                                }
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Synced Lyrics")
-                                                subtitle: qsTr("Show the lyrics controls in the media player.")
-                                                checked: ControlBus.mediaShowLyrics
-                                                onToggled: v => ControlBus.setSetting("mediaShowLyrics", v)
-                                            }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                visible: ControlBus.mediaShowLyrics
-                                                spacing: 4
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    Text {
-                                                        text: qsTr("Lyrics timing")
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                    }
-                                                    Item { Layout.fillWidth: true }
-                                                    Text {
-                                                        text: `${ControlBus.mediaLyricsOffsetMs > 0 ? "+" : ""}${ControlBus.mediaLyricsOffsetMs} ms`
-                                                        color: win.theme.colors.accent
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 11
-                                                    }
-                                                }
-                                                SbSlider {
-                                                    Layout.fillWidth: true
-                                                    from: -1000
-                                                    to: 1000
-                                                    stepSize: 50
-                                                    value: ControlBus.mediaLyricsOffsetMs
-                                                    onMoved: v => ControlBus.setSetting("mediaLyricsOffsetMs", Math.round(v / 50) * 50)
-                                                }
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    wrapMode: Text.WordWrap
-                                                    text: qsTr("Positive values delay the highlighted line; negative values bring it forward.")
-                                                    color: win.theme.colors.textSecondary
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 10
-                                                }
-                                                Rectangle { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 4; height: 1; color: win.theme.colors.divider }
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 8
-                                                    ColumnLayout {
-                                                        Layout.fillWidth: true
-                                                        spacing: 2
-                                                        Text {
-                                                            text: qsTr("Lyrics expansion")
-                                                            color: win.theme.colors.text
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 12
-                                                        }
-                                                        Text {
-                                                            Layout.fillWidth: true
-                                                            wrapMode: Text.WordWrap
-                                                            text: qsTr("Expand the media popup sideways or downward when showing lyrics.")
-                                                            color: win.theme.colors.textSecondary
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 10
-                                                        }
-                                                    }
-                                                    RowLayout {
-                                                        spacing: 6
-                                                        Repeater {
-                                                            model: [
-                                                                { value: "horizontal", label: qsTr("Horizontal") },
-                                                                { value: "vertical", label: qsTr("Vertical") }
-                                                            ]
-                                                            delegate: Rectangle {
-                                                                required property var modelData
-                                                                readonly property bool active: ControlBus.mediaLyricsLayout === modelData.value
-                                                                implicitWidth: Math.max(68, layoutPillLbl.implicitWidth + 18)
-                                                                implicitHeight: 24
-                                                                radius: 8
-                                                                color: active ? Qt.alpha(win.theme.colors.accent, 0.16)
-                                                                    : (layoutPillMouse.containsMouse ? win.theme.colors.control : "transparent")
-                                                                border.width: 1
-                                                                border.color: active ? win.theme.colors.accent : win.theme.colors.controlBorder
-                                                                Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                                                                Text {
-                                                                    id: layoutPillLbl
-                                                                    anchors.centerIn: parent
-                                                                    text: parent.modelData.label
-                                                                    color: parent.active ? win.theme.colors.accent : win.theme.colors.textSecondary
-                                                                    font.family: win.theme.popup.font.family
-                                                                    font.pixelSize: 10
-                                                                    font.weight: parent.active ? Font.DemiBold : Font.Normal
-                                                                }
-                                                                MouseArea {
-                                                                    id: layoutPillMouse
-                                                                    anchors.fill: parent
-                                                                    hoverEnabled: true
-                                                                    cursorShape: Qt.PointingHandCursor
-                                                                    onClicked: ControlBus.setSetting("mediaLyricsLayout", parent.modelData.value)
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Active Window widget settings (optional bar pill).
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: activeWinWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: activeWinWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("activewindow")
-                                        expanded: win.expandedWidget === "activewindow"
-                                        onActivated: win.expandedWidget = expanded ? "" : "activewindow"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "activewindow" ? activeWinPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: activeWinPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "activewindow" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            WidgetPositionRow { widgetId: "activewindow" }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Show app icon")
-                                                subtitle: qsTr("Display a matching icon next to the active window title.")
-                                                checked: ControlBus.activeWindowShowIcon
-                                                onToggled: v => ControlBus.setSetting("activeWindowShowIcon", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: qsTr("Maximum pill width")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Text {
-                                                    text: `${ControlBus.activeWindowMaxWidth}px`
-                                                    color: win.theme.colors.accent
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.DemiBold
-                                                }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 120
-                                                to: 340
-                                                stepSize: 10
-                                                value: ControlBus.activeWindowMaxWidth
-                                                onMoved: v => ControlBus.setSetting("activeWindowMaxWidth", Math.round(v / 10) * 10)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // System Tray widget settings.
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: systrayWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: systrayWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("systray")
-                                        expanded: win.expandedWidget === "systray"
-                                        onActivated: win.expandedWidget = expanded ? "" : "systray"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "systray" ? systrayPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: systrayPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "systray" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            WidgetPositionRow { widgetId: "systray" }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                text: qsTr("Tray icons, overflow and icon pinning use the existing YASB tray behavior.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Battery widget and its own alert preferences
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: batteryWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: batteryWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("battery")
-                                        expanded: win.expandedWidget === "battery"
-                                        onActivated: win.expandedWidget = expanded ? "" : "battery"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "battery" ? batteryPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: batteryPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "battery" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            WidgetPositionRow { widgetId: "battery" }
-                                            HotkeyPicker {
-                                                label: qsTr("Toggle hotkey")
-                                                value: ControlBus.batteryHotkey
-                                                defaultValue: ""
-                                                onHotkeyPicked: keys => ControlBus.setSetting("batteryHotkey", keys)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Battery Alerts")
-                                                subtitle: qsTr("Show Windows notifications while discharging.")
-                                                checked: ControlBus.batteryAlertsEnabled
-                                                onToggled: v => ControlBus.setSetting("batteryAlertsEnabled", v)
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Low battery threshold"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Rectangle {
-                                                    Layout.preferredWidth: 76
-                                                    Layout.preferredHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.controlBorder
-                                                    Row {
-                                                        anchors.centerIn: parent
-                                                        spacing: 2
-                                                        TextField {
-                                                            id: batteryLowThresholdInput
-                                                            width: 45
-                                                            height: 32
-                                                            background: null
-                                                            text: String(ControlBus.batteryLowThreshold)
-                                                            color: win.theme.colors.accent
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 13
-                                                            horizontalAlignment: TextInput.AlignRight
-                                                            inputMethodHints: Qt.ImhDigitsOnly
-                                                            validator: IntValidator { bottom: 2; top: 100 }
-                                                            onEditingFinished: {
-                                                                if (acceptableInput && text.trim().length > 0)
-                                                                    ControlBus.setBatteryLowThreshold(Number(text))
-                                                                text = String(ControlBus.batteryLowThreshold)
-                                                            }
-                                                            onAccepted: {
-                                                                if (acceptableInput && text.trim().length > 0)
-                                                                    ControlBus.setBatteryLowThreshold(Number(text))
-                                                                text = String(ControlBus.batteryLowThreshold)
-                                                            }
-                                                        }
-                                                        Connections {
-                                                            target: ControlBus
-                                                            function onBatteryLowThresholdChanged() {
-                                                                if (!batteryLowThresholdInput.activeFocus)
-                                                                    batteryLowThresholdInput.text = String(ControlBus.batteryLowThreshold)
-                                                            }
-                                                        }
-                                                        Text {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: "%"
-                                                            color: win.theme.colors.textSecondary
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 12
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Critical battery threshold"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Rectangle {
-                                                    Layout.preferredWidth: 76
-                                                    Layout.preferredHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.controlBorder
-                                                    Row {
-                                                        anchors.centerIn: parent
-                                                        spacing: 2
-                                                        TextField {
-                                                            id: batteryCriticalThresholdInput
-                                                            width: 45
-                                                            height: 32
-                                                            background: null
-                                                            text: String(ControlBus.batteryCriticalThreshold)
-                                                            color: win.theme.colors.critical
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 13
-                                                            horizontalAlignment: TextInput.AlignRight
-                                                            inputMethodHints: Qt.ImhDigitsOnly
-                                                            validator: IntValidator { bottom: 1; top: 99 }
-                                                            onEditingFinished: {
-                                                                if (acceptableInput && text.trim().length > 0)
-                                                                    ControlBus.setBatteryCriticalThreshold(Number(text))
-                                                                text = String(ControlBus.batteryCriticalThreshold)
-                                                            }
-                                                            onAccepted: {
-                                                                if (acceptableInput && text.trim().length > 0)
-                                                                    ControlBus.setBatteryCriticalThreshold(Number(text))
-                                                                text = String(ControlBus.batteryCriticalThreshold)
-                                                            }
-                                                        }
-                                                        Connections {
-                                                            target: ControlBus
-                                                            function onBatteryCriticalThresholdChanged() {
-                                                                if (!batteryCriticalThresholdInput.activeFocus)
-                                                                    batteryCriticalThresholdInput.text = String(ControlBus.batteryCriticalThreshold)
-                                                            }
-                                                        }
-                                                        Text {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: "%"
-                                                            color: win.theme.colors.textSecondary
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 12
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Enter a whole percentage. Low: 2–100%; critical: 1% up to one point below the low threshold.")
-                                                color: win.theme.colors.textTertiary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                                wrapMode: Text.WordWrap
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                text: qsTr("Low battery alert text")
-                                                color: win.theme.colors.text
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 12
-                                                font.weight: Font.DemiBold
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                implicitHeight: 36
-                                                radius: 9
-                                                color: win.theme.colors.control
-                                                border.width: 1
-                                                border.color: win.theme.colors.controlBorder
-                                                TextField {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 10
-                                                    anchors.rightMargin: 10
-                                                    background: null
-                                                    maximumLength: 120
-                                                    placeholderText: qsTr("Notification title")
-                                                    placeholderTextColor: win.theme.colors.textTertiary
-                                                    text: ControlBus.batteryLowAlertTitle
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                    onEditingFinished: ControlBus.setSetting("batteryLowAlertTitle", text.trim())
-                                                }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                implicitHeight: 36
-                                                radius: 9
-                                                color: win.theme.colors.control
-                                                border.width: 1
-                                                border.color: win.theme.colors.controlBorder
-                                                TextField {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 10
-                                                    anchors.rightMargin: 10
-                                                    background: null
-                                                    maximumLength: 240
-                                                    placeholderText: qsTr("Message — use %1 for battery percentage")
-                                                    placeholderTextColor: win.theme.colors.textTertiary
-                                                    text: ControlBus.batteryLowAlertMessage
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                    onEditingFinished: ControlBus.setSetting("batteryLowAlertMessage", text.trim())
-                                                }
-                                            }
-                                            Text {
-                                                text: qsTr("Critical battery alert text")
-                                                color: win.theme.colors.text
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 12
-                                                font.weight: Font.DemiBold
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                implicitHeight: 36
-                                                radius: 9
-                                                color: win.theme.colors.control
-                                                border.width: 1
-                                                border.color: win.theme.colors.controlBorder
-                                                TextField {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 10
-                                                    anchors.rightMargin: 10
-                                                    background: null
-                                                    maximumLength: 120
-                                                    placeholderText: qsTr("Notification title")
-                                                    placeholderTextColor: win.theme.colors.textTertiary
-                                                    text: ControlBus.batteryCriticalAlertTitle
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                    onEditingFinished: ControlBus.setSetting("batteryCriticalAlertTitle", text.trim())
-                                                }
-                                            }
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                implicitHeight: 36
-                                                radius: 9
-                                                color: win.theme.colors.control
-                                                border.width: 1
-                                                border.color: win.theme.colors.controlBorder
-                                                TextField {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 10
-                                                    anchors.rightMargin: 10
-                                                    background: null
-                                                    maximumLength: 240
-                                                    placeholderText: qsTr("Message — use %1 for battery percentage")
-                                                    placeholderTextColor: win.theme.colors.textTertiary
-                                                    text: ControlBus.batteryCriticalAlertMessage
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                    onEditingFinished: ControlBus.setSetting("batteryCriticalAlertMessage", text.trim())
-                                                }
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: qsTr("The %1 placeholder is replaced with the current battery percentage.")
-                                                color: win.theme.colors.textTertiary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                                wrapMode: Text.WordWrap
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Connectivity Pill widget settings.
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: statusPillWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: statusPillWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("statuspill")
-                                        expanded: win.expandedWidget === "statuspill"
-                                        onActivated: win.expandedWidget = expanded ? "" : "statuspill"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "statuspill" ? statusPillPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: statusPillPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "statuspill" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            WidgetPositionRow { widgetId: "statuspill" }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                text: qsTr("Shows network, Bluetooth and volume status and opens the existing Control Center.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Wallpapers gallery preferences — compact accordion like the other widgets.
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: wallpaperWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: wallpaperWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.widgetDefinition("wallpapers")
-                                        expanded: win.expandedWidget === "wallpapers"
-                                        onActivated: win.expandedWidget = expanded ? "" : "wallpapers"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "wallpapers" ? wallpaperPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: wallpaperPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "wallpapers" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            ToggleRow {
-                                                title: qsTr("Show wallpaper icon in bar")
-                                                subtitle: qsTr("Keep the gallery available via hotkey even when hidden from the bar")
-                                                checked: ControlBus.wallpapersShowInBar
-                                                onToggled: val => ControlBus.setSetting("wallpapersShowInBar", val)
-                                            }
-                                            WidgetPositionRow { widgetId: "wallpapers" }
-                                            HotkeyPicker {
-                                                label: qsTr("Gallery hotkey")
-                                                value: ControlBus.wallpapersHotkey
-                                                defaultValue: "alt+e"
-                                                onHotkeyPicked: keys => ControlBus.setSetting("wallpapersHotkey", keys)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Transition style")
-                                                color: win.theme.colors.text
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
-                                            Flow {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                Repeater {
-                                                    model: [
-                                                        { id: "random", label: qsTr("Random") },
-                                                        { id: "circle", label: qsTr("Circle") },
-                                                        { id: "circle_top", label: qsTr("Circle Top") },
-                                                        { id: "diamond", label: qsTr("Diamond") },
-                                                        { id: "split", label: qsTr("Split") },
-                                                        { id: "sweep", label: qsTr("Sweep") },
-                                                        { id: "zoom", label: qsTr("Zoom") },
-                                                        { id: "hyperspeed", label: qsTr("Hyperspeed") }
-                                                    ]
-                                                    delegate: Rectangle {
-                                                        required property var modelData
-                                                        readonly property bool active: ControlBus.wallpaperTransition === modelData.id
-                                                        implicitWidth: tLabel.implicitWidth + 18
-                                                        implicitHeight: 28
-                                                        radius: 8
-                                                        color: active ? Qt.alpha(win.theme.colors.accent, 0.20)
-                                                            : (tMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.control)
-                                                        border.width: 1
-                                                        border.color: active ? win.theme.colors.accent : win.theme.colors.controlBorder
-                                                        Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                                                        Behavior on border.color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                                                        Text {
-                                                            id: tLabel
-                                                            anchors.centerIn: parent
-                                                            text: modelData.label
-                                                            color: active ? win.theme.colors.accent : win.theme.colors.text
-                                                            font.family: win.theme.popup.font.family
-                                                            font.pixelSize: 11
-                                                            font.weight: active ? Font.Medium : Font.Normal
-                                                        }
-                                                        MouseArea {
-                                                            id: tMouse
-                                                            anchors.fill: parent
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            onClicked: ControlBus.setSetting("wallpaperTransition", modelData.id)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 10
-                                                Text {
-                                                    text: qsTr("Transition duration")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                SbSlider {
-                                                    id: wpDurationSlider
-                                                    Layout.fillWidth: true
-                                                    from: 200
-                                                    to: 2000
-                                                    stepSize: 100
-                                                    value: ControlBus.wallpaperTransitionDuration
-                                                    onMoved: v => ControlBus.setSetting("wallpaperTransitionDuration", Math.round(v))
-                                                }
-                                                Text {
-                                                    text: ControlBus.wallpaperTransitionDuration + " ms"
-                                                    color: win.theme.colors.textSecondary
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 11
-                                                }
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Choose the folder used by the wallpaper gallery.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                                wrapMode: Text.WordWrap
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 8
-                                                Rectangle {
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 34
-                                                    radius: 9
-                                                    color: win.theme.colors.control
-                                                    border.width: 1
-                                                    border.color: win.theme.colors.controlBorder
-                                                    TextField {
-                                                        id: folderField
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 10
-                                                        anchors.rightMargin: 10
-                                                        background: null
-                                                        placeholderText: qsTr("Default: %USERPROFILE%\Pictures\Wallpapers")
-                                                        placeholderTextColor: win.theme.colors.textTertiary
-                                                        color: win.theme.colors.text
-                                                        font.family: win.theme.popup.font.family
-                                                        font.pixelSize: 12
-                                                        onEditingFinished: ControlBus.setSetting("wallpaperFolder", text.trim())
-                                                    }
-                                                }
-                                                PillButton { text: qsTr("Browse"); onClicked: folderPicker.run() }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 2
-                                Layout.topMargin: 6
-                                text: qsTr("Edge Drawers & Launchers")
-                                color: win.theme.colors.textSecondary
-                                font.family: win.theme.popup.font.family
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                            }
-
-                            // Control Center right-edge panel preferences
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: ccWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: ccWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.controlCenterWidgetDef
-                                        expanded: win.expandedWidget === "controlcenter"
-                                        onActivated: win.expandedWidget = expanded ? "" : "controlcenter"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "controlcenter" ? ccPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: ccPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "controlcenter" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-
-                                            HotkeyPicker {
-                                                label: qsTr("Toggle hotkey")
-                                                value: ControlBus.controlCenterHotkey
-                                                defaultValue: "alt+shift+c"
-                                                onHotkeyPicked: keys => ControlBus.setSetting("controlCenterHotkey", keys)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Open on right-edge hover")
-                                                checked: ControlBus.controlCenterOpenOnHover
-                                                onToggled: v => ControlBus.setSetting("controlCenterOpenOnHover", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            EdgeTriggerRow {
-                                                settingKey: "controlCenterEdgeScreen"
-                                                currentValue: ControlBus.controlCenterEdgeScreen
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Show audio & display source selector")
-                                                checked: ControlBus.controlCenterSourceSelector
-                                                onToggled: v => ControlBus.setSetting("controlCenterSourceSelector", v)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Keep open when clicking outside")
-                                                checked: ControlBus.controlCenterStayOpen
-                                                onToggled: v => ControlBus.setSetting("controlCenterStayOpen", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            ToggleRow {
-                                                title: qsTr("Show user profile header")
-                                                subtitle: qsTr("Display your Windows account info at the top of Control Center")
-                                                checked: ControlBus.controlCenterShowUserCard
-                                                onToggled: v => ControlBus.setSetting("controlCenterShowUserCard", v)
-                                            }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                Layout.leftMargin: 12
-                                                visible: ControlBus.controlCenterShowUserCard
-                                                spacing: 8
-                                                ToggleRow {
-                                                    title: qsTr("Profile picture")
-                                                    checked: ControlBus.controlCenterShowUserAvatar
-                                                    onToggled: v => ControlBus.setSetting("controlCenterShowUserAvatar", v)
-                                                }
-                                                ToggleRow {
-                                                    title: qsTr("Account name")
-                                                    checked: ControlBus.controlCenterShowUserName
-                                                    onToggled: v => ControlBus.setSetting("controlCenterShowUserName", v)
-                                                }
-                                                ToggleRow {
-                                                    title: qsTr("Email / account type")
-                                                    checked: ControlBus.controlCenterShowUserEmail
-                                                    onToggled: v => ControlBus.setSetting("controlCenterShowUserEmail", v)
-                                                }
-                                            }
-                                            Text { text: qsTr("Do Not Disturb mode"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                PillButton { text: qsTr("Priority only"); primary: ControlBus.controlCenterDndMode === "priority"; onClicked: ControlBus.setSetting("controlCenterDndMode", "priority") }
-                                                PillButton { text: qsTr("Alarms only"); primary: ControlBus.controlCenterDndMode === "alarms"; onClicked: ControlBus.setSetting("controlCenterDndMode", "alarms") }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Panel width"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: `${ControlBus.controlCenterWidth}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 320; to: 440; stepSize: 10
-                                                value: ControlBus.controlCenterWidth
-                                                onMoved: v => ControlBus.setSetting("controlCenterWidth", Math.round(v))
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Panel height"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: ControlBus.controlCenterHeight <= 0 ? qsTr("Auto") : `${ControlBus.controlCenterHeight}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                PillButton {
-                                                    visible: ControlBus.controlCenterHeight > 0
-                                                    text: qsTr("Auto")
-                                                    onClicked: ControlBus.setSetting("controlCenterHeight", 0)
-                                                }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 360; to: 1080; stepSize: 20
-                                                value: ControlBus.controlCenterHeight <= 0 ? 720 : ControlBus.controlCenterHeight
-                                                onMoved: v => ControlBus.setSetting("controlCenterHeight", Math.round(v))
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            Text { text: qsTr("Quick Tiles (Order & Visibility)"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                Repeater {
-                                                    model: {
-                                                        const active = ControlBus.controlCenterQuickTiles || []
-                                                        const meta = {
-                                                            nightLight: { label: qsTr("Night Light"), glyph: "nightlight" },
-                                                            theme: { label: qsTr("Dark / Light Theme"), glyph: "palette" },
-                                                            microphone: { label: qsTr("Microphone Mute"), glyph: "mic" },
-                                                            dnd: { label: qsTr("Do Not Disturb"), glyph: "do_not_disturb_on" },
-                                                            snip: { label: qsTr("Screen Snip"), glyph: "screenshot_region" }
-                                                        }
-                                                        const rows = []
-                                                        for (let i = 0; i < active.length; i++) {
-                                                            const id = active[i]
-                                                            if (meta[id]) rows.push({ id: id, label: meta[id].label, glyph: meta[id].glyph, enabled: true, index: i, count: active.length })
-                                                        }
-                                                        const allIds = ["nightLight", "theme", "microphone", "dnd", "snip"]
-                                                        for (let j = 0; j < allIds.length; j++) {
-                                                            const id = allIds[j]
-                                                            if (active.indexOf(id) === -1)
-                                                                rows.push({ id: id, label: meta[id].label, glyph: meta[id].glyph, enabled: false, index: -1, count: active.length })
-                                                        }
-                                                        return rows
-                                                    }
-                                                    delegate: Rectangle {
-                                                        required property var modelData
-                                                        Layout.fillWidth: true
-                                                        implicitHeight: 36
-                                                        radius: 9
-                                                        color: win.theme.colors.backgroundSecondary
-                                                        border.width: 1
-                                                        border.color: win.theme.colors.cardBorder
-                                                        RowLayout {
-                                                            anchors.fill: parent
-                                                            anchors.leftMargin: 10
-                                                            anchors.rightMargin: 8
-                                                            spacing: 8
-                                                            SbGlyph { theme: win.theme; text: modelData.glyph; font.pixelSize: 15; color: modelData.enabled ? win.theme.colors.accent : win.theme.colors.textTertiary }
-                                                            Text { Layout.fillWidth: true; text: modelData.label; color: modelData.enabled ? win.theme.colors.text : win.theme.colors.textSecondary; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                            PillButton {
-                                                                visible: modelData.enabled && modelData.index > 0
-                                                                text: "↑"
-                                                                onClicked: ControlBus.moveQuickTile(modelData.id, -1)
-                                                            }
-                                                            PillButton {
-                                                                visible: modelData.enabled && modelData.index < modelData.count - 1
-                                                                text: "↓"
-                                                                onClicked: ControlBus.moveQuickTile(modelData.id, 1)
-                                                            }
-                                                            MiniToggle {
-                                                                checked: modelData.enabled
-                                                                onToggled: ControlBus.toggleQuickTile(modelData.id)
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Max visible notifications"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: ControlBus.controlCenterMaxNotifs <= 0 ? qsTr("All") : `${ControlBus.controlCenterMaxNotifs}`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                PillButton { visible: ControlBus.controlCenterMaxNotifs > 0; text: qsTr("All"); onClicked: ControlBus.setSetting("controlCenterMaxNotifs", 0) }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 5; to: 50; stepSize: 5
-                                                value: ControlBus.controlCenterMaxNotifs <= 0 ? 50 : ControlBus.controlCenterMaxNotifs
-                                                onMoved: v => ControlBus.setSetting("controlCenterMaxNotifs", Math.round(v))
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: ControlBus.controlCenterMutedApps.length > 0
-                                                    ? qsTr("Muted notification apps (click to unmute):")
-                                                    : qsTr("No muted apps. Mute any app from its header in Control Center.")
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                                wrapMode: Text.WordWrap
-                                            }
-                                            Flow {
-                                                Layout.fillWidth: true
-                                                visible: ControlBus.controlCenterMutedApps.length > 0
-                                                spacing: 6
-                                                Repeater {
-                                                    model: ControlBus.controlCenterMutedApps
-                                                    delegate: PillButton {
-                                                        required property string modelData
-                                                        text: `${modelData} ×`
-                                                        onClicked: ControlBus.unmuteNotifApp(modelData)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Notes & Todo left-edge panel preferences
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: ntWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: ntWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.notesTodoWidgetDef
-                                        expanded: win.expandedWidget === "notestodo"
-                                        onActivated: win.expandedWidget = expanded ? "" : "notestodo"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "notestodo" ? ntPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: ntPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "notestodo" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-
-                                            HotkeyPicker {
-                                                label: qsTr("Toggle hotkey")
-                                                value: ControlBus.notesTodoHotkey
-                                                defaultValue: "alt+shift+n"
-                                                onHotkeyPicked: keys => ControlBus.setSetting("notesTodoHotkey", keys)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Open on left-edge hover")
-                                                checked: ControlBus.notesTodoOpenOnHover
-                                                onToggled: v => ControlBus.setSetting("notesTodoOpenOnHover", v)
-                                            }
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            EdgeTriggerRow {
-                                                settingKey: "notesTodoEdgeScreen"
-                                                currentValue: ControlBus.notesTodoEdgeScreen
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Sync dated tasks with Clock calendar")
-                                                checked: ControlBus.notesTodoSyncCalendar
-                                                onToggled: v => ControlBus.setSetting("notesTodoSyncCalendar", v)
-                                            }
-                                            Text { text: qsTr("Default tab on open"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                PillButton { text: qsTr("Remember"); primary: ControlBus.notesTodoDefaultTab === "remember"; onClicked: ControlBus.setSetting("notesTodoDefaultTab", "remember") }
-                                                PillButton { text: qsTr("Notes"); primary: ControlBus.notesTodoDefaultTab === "notes"; onClicked: ControlBus.setSetting("notesTodoDefaultTab", "notes") }
-                                                PillButton { text: qsTr("Todo"); primary: ControlBus.notesTodoDefaultTab === "todo"; onClicked: ControlBus.setSetting("notesTodoDefaultTab", "todo") }
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Panel width"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: `${ControlBus.notesTodoWidth}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 320; to: 440; stepSize: 10
-                                                value: ControlBus.notesTodoWidth
-                                                onMoved: v => ControlBus.setSetting("notesTodoWidth", Math.round(v))
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Panel height"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: ControlBus.notesTodoHeight <= 0 ? qsTr("Auto") : `${ControlBus.notesTodoHeight}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                PillButton {
-                                                    visible: ControlBus.notesTodoHeight > 0
-                                                    text: qsTr("Auto")
-                                                    onClicked: ControlBus.setSetting("notesTodoHeight", 0)
-                                                }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 360; to: 1080; stepSize: 20
-                                                value: ControlBus.notesTodoHeight <= 0 ? 720 : ControlBus.notesTodoHeight
-                                                onMoved: v => ControlBus.setSetting("notesTodoHeight", Math.round(v))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Performance Monitor edge drawer (left edge, bottom half) with dropdown settings.
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: perfWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: perfWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.performanceWidgetDef
-                                        expanded: win.expandedWidget === "performance"
-                                        onActivated: win.expandedWidget = expanded ? "" : "performance"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "performance" ? perfPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: perfPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "performance" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-                                            EdgeTriggerRow {
-                                                settingKey: "performanceEdgeScreen"
-                                                currentValue: ControlBus.performanceEdgeScreen
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text {
-                                                    text: qsTr("Refresh interval")
-                                                    color: win.theme.colors.text
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                                Text {
-                                                    text: `${(ControlBus.performanceIntervalMs / 1000).toFixed(1)}s`
-                                                    color: win.theme.colors.accent
-                                                    font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.DemiBold
-                                                }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 1000
-                                                to: 4000
-                                                stepSize: 250
-                                                value: ControlBus.performanceIntervalMs
-                                                onMoved: v => ControlBus.setSetting("performanceIntervalMs", Math.round(v / 250) * 250)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Hot Corners widget and its own interaction preferences
-                            Card {
-                                Layout.fillWidth: true
-                                implicitHeight: hotWidgetCol.implicitHeight + 24
-                                ColumnLayout {
-                                    id: hotWidgetCol
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 10
-                                    WidgetSummaryRow {
-                                        widget: win.hotCornersWidgetDef
-                                        expanded: win.expandedWidget === "hotcorners"
-                                        onActivated: win.expandedWidget = expanded ? "" : "hotcorners"
-                                    }
-                                    Item {
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: height
-                                        height: win.expandedWidget === "hotcorners" ? hotPrefs.implicitHeight : 0
-                                        clip: true
-                                        Behavior on height { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-                                        ColumnLayout {
-                                            id: hotPrefs
-                                            width: parent.width
-                                            anchors.top: parent.top
-                                            opacity: win.expandedWidget === "hotcorners" ? 1 : 0
-                                            Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                                            spacing: 10
-                                            Text { text: qsTr("Left corner action"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                PillButton { text: qsTr("Brightness"); primary: ControlBus.hotCornersLeftAction === "brightness"; onClicked: ControlBus.setSetting("hotCornersLeftAction", "brightness") }
-                                                PillButton { text: qsTr("Volume"); primary: ControlBus.hotCornersLeftAction === "volume"; onClicked: ControlBus.setSetting("hotCornersLeftAction", "volume") }
-                                                PillButton { text: qsTr("Off"); primary: ControlBus.hotCornersLeftAction === "off"; onClicked: ControlBus.setSetting("hotCornersLeftAction", "off") }
-                                            }
-                                            Text { text: qsTr("Right corner action"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                PillButton { text: qsTr("Brightness"); primary: ControlBus.hotCornersRightAction === "brightness"; onClicked: ControlBus.setSetting("hotCornersRightAction", "brightness") }
-                                                PillButton { text: qsTr("Volume"); primary: ControlBus.hotCornersRightAction === "volume"; onClicked: ControlBus.setSetting("hotCornersRightAction", "volume") }
-                                                PillButton { text: qsTr("Off"); primary: ControlBus.hotCornersRightAction === "off"; onClicked: ControlBus.setSetting("hotCornersRightAction", "off") }
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Show confirmation pill")
-                                                checked: ControlBus.hotCornersShowOsd
-                                                onToggled: v => ControlBus.setSetting("hotCornersShowOsd", v)
-                                            }
-                                            ToggleRow {
-                                                title: qsTr("Invert scroll direction")
-                                                checked: ControlBus.hotCornersInvertWheel
-                                                onToggled: v => ControlBus.setSetting("hotCornersInvertWheel", v)
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Volume step"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: `${ControlBus.hotCornersVolumeStep}%`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 1; to: 15; stepSize: 1
-                                                value: ControlBus.hotCornersVolumeStep
-                                                onMoved: v => ControlBus.setSetting("hotCornersVolumeStep", Math.round(v))
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Brightness step"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: `${ControlBus.hotCornersBrightnessStep}%`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 1; to: 20; stepSize: 1
-                                                value: ControlBus.hotCornersBrightnessStep
-                                                onMoved: v => ControlBus.setSetting("hotCornersBrightnessStep", Math.round(v))
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Text { text: qsTr("Corner zone size"); color: win.theme.colors.text; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                                Item { Layout.fillWidth: true }
-                                                Text { text: `${ControlBus.hotCornersWidth} × ${ControlBus.hotCornersHeight}px`; color: win.theme.colors.accent; font.family: win.theme.popup.font.family; font.pixelSize: 12 }
-                                            }
-                                            Text { text: qsTr("Width"); color: win.theme.colors.textSecondary; font.family: win.theme.popup.font.family; font.pixelSize: 11 }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 8; to: 32; stepSize: 1
-                                                value: ControlBus.hotCornersWidth
-                                                onMoved: v => ControlBus.setSetting("hotCornersWidth", Math.round(v))
-                                            }
-                                            Text { text: qsTr("Height"); color: win.theme.colors.textSecondary; font.family: win.theme.popup.font.family; font.pixelSize: 11 }
-                                            SbSlider {
-                                                Layout.fillWidth: true
-                                                from: 8; to: 32; stepSize: 1
-                                                value: ControlBus.hotCornersHeight
-                                                onMoved: v => ControlBus.setSetting("hotCornersHeight", Math.round(v))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                        }
-
-                        // ABOUT
+// ABOUT
                         ColumnLayout {
                             id: aboutPage
                             anchors.left: parent.left
@@ -3322,7 +1783,7 @@ Window {
                                         text: `${ControlBus.projectName} v${ControlBus.projectVersion}`
                                         color: win.theme.colors.text
                                         font.family: win.theme.popup.font.family
-                                        font.pixelSize: 15
+                                        font.pixelSize: 14
                                         font.weight: Font.DemiBold
                                     }
 
@@ -3336,29 +1797,14 @@ Window {
                                     }
 
                                     Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        text: qsTr("Licensed under the MIT License — Vineet.")
-                                        color: win.theme.colors.textTertiary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 11
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        text: qsTr("Weather data by Open-Meteo.com (CC BY 4.0)")
-                                        color: win.theme.colors.textTertiary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 11
-                                    }
                                 }
                             }
 
                             Card {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 390
+                                Layout.minimumHeight: 280
+                                Layout.preferredHeight: 400
+                                Layout.maximumHeight: 520
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -3391,10 +1837,33 @@ Window {
                                                 spacing: 6
 
                                                 Text {
+                                                    text: "v" + ControlBus.projectVersion
+                                                    color: win.theme.colors.accent
+                                                    font.family: win.theme.popup.font.family
+                                                    font.pixelSize: ControlBus.fs(12)
+                                                    font.weight: Font.DemiBold
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    wrapMode: Text.WordWrap
+                                                    text: qsTr("• New Control Center layout with side-by-side sliders, a media player and more quick tiles.\n• Redesigned calendar, Pomodoro and setup wizard, and a live Active Window preview.\n• Added custom accent colors by hex code or color picker.\n• Reorganized Settings with search, open cards, and live-applying keyboard shortcuts.\n• Added drag-and-drop Arrange mode for bar widgets and Control Center sections.\n• Added a Workspaces widget, font choice, reduce motion, and animation speed controls.\n• Added Drops, Dive, and Transform wallpaper transitions and new readable sliders.\n• Fixed Restore default settings and per-card reset behavior.\n• Removed Active Window Minimize and Close buttons, and click to copy on the clock and calendar.")
+                                                    color: win.theme.colors.textSecondary
+                                                    font.family: win.theme.popup.font.family
+                                                    font.pixelSize: ControlBus.fs(12)
+                                                    lineHeight: 1.35
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                Text {
                                                     text: qsTr("v4.0.0")
                                                     color: win.theme.colors.accent
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: ControlBus.fs(12)
                                                     font.weight: Font.DemiBold
                                                 }
 
@@ -3404,7 +1873,7 @@ Window {
                                                     text: qsTr("• New Active Window pill and Performance Monitor drawer.\n• Word-synced lyrics, new visualizer options and smoother media controls.\n• User profile header, reorderable quick tiles and per-app notification muting.\n• Bar and popup style controls, wallpaper transitions and per-monitor edge panels.\n• Fixes for Clear all notifications and widget positions after restart.\n• Removed the SimplyEnter command palette.")
                                                     color: win.theme.colors.textSecondary
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: ControlBus.fs(12)
                                                     lineHeight: 1.35
                                                 }
                                             }
@@ -3417,17 +1886,17 @@ Window {
                                                     text: qsTr("v3.0.0")
                                                     color: win.theme.colors.accent
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: ControlBus.fs(12)
                                                     font.weight: Font.DemiBold
                                                 }
 
                                                 Text {
                                                     Layout.fillWidth: true
                                                     wrapMode: Text.WordWrap
-                                                    text: qsTr("• Left-edge Notes & Todo and Performance Monitor drawers, right-edge Control Center, Hot Corners, and wallpaper adaptive accent theming.")
+                                                    text: qsTr("• Left-edge Notes & Todo drawer, right-edge Control Center, Hot Corners, and wallpaper adaptive accent theming.")
                                                     color: win.theme.colors.textSecondary
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: ControlBus.fs(12)
                                                     lineHeight: 1.35
                                                 }
                                             }
@@ -3440,24 +1909,18 @@ Window {
                                                     text: qsTr("v2.0.0")
                                                     color: win.theme.colors.accent
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: ControlBus.fs(12)
                                                     font.weight: Font.DemiBold
                                                 }
 
                                                 Text {
                                                     Layout.fillWidth: true
                                                     wrapMode: Text.WordWrap
-                                                    text: qsTr("• Arrange supported widgets in the left, center, or right section of the bar, and show or hide them from Settings.
-• Expand the calendar with personal events, public holidays, configurable week layout, world clocks, and separate scrollable Upcoming and Holidays lists.
-• Set low and critical battery warning levels and customize alert messages.
-• Configure each Hot Corner for brightness, volume, or Off, with adjustable size and scroll steps.
-• Countdown and stopwatch state is retained across bar reloads and restarts.
-• Use a compact five-bar media visualizer and a separate detailed visualizer in the player; lyrics include improved matching, cached results, and retry handling.
-• Long system-tray icon lists scroll inside a height-limited popup.
-• Shared connection status and clearer offline states help widgets keep useful saved information visible.")
+                                                    text: qsTr("• Arrange supported widgets in the left, center, or right section of the bar, and show or hide them from Settings.\n• Expand the calendar with personal events, public holidays, configurable week layout, world clocks, and separate scrollable Upcoming and Holidays lists.\n• Set low and critical battery warning levels and customize alert messages.\n• Configure each Hot Corner for brightness, volume, or Off, with adjustable size and scroll steps.\n• Countdown and stopwatch state is retained across bar reloads and restarts.\n• Use a compact five-bar media visualizer and a separate detailed visualizer in the player; lyrics include improved matching, cached results, and retry handling.\n• Long system-tray icon lists scroll inside a height-limited popup.\n• Shared connection status and clearer offline states help widgets keep useful saved information visible.")
                                                     color: win.theme.colors.textSecondary
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: ControlBus.fs(12)
+                                                    lineHeight: 1.35
                                                 }
                                             }
 
@@ -3471,24 +1934,18 @@ Window {
                                                     text: qsTr("v1.0.0")
                                                     color: win.theme.colors.accent
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: ControlBus.fs(12)
                                                     font.weight: Font.DemiBold
                                                 }
 
                                                 Text {
                                                     Layout.fillWidth: true
                                                     wrapMode: Text.WordWrap
-                                                    text: qsTr("• Floating desktop bar with popouts and a first-launch setup wizard.
-• Integrated settings and Wallpaper Accent, Dark, and Light appearance modes.
-• Control Center with network, Bluetooth, volume, brightness, quick toggles, notifications, and Focus & Time tools.
-• Clock with date, month navigation, and world clocks.
-• Media playback controls, artwork, audio visualizers, lyrics, and optional artwork-based accent colors.
-• Weather with city search, current conditions, hourly details, and a five-day forecast.
-• Wallpaper gallery with grid and carousel views.
-• Hot Corners, system tray, and battery status widget.")
+                                                    text: qsTr("• Floating desktop bar with popouts and a first-launch setup wizard.\n• Integrated settings and Wallpaper Accent, Dark, and Light appearance modes.\n• Control Center with network, Bluetooth, volume, brightness, quick toggles, notifications, and Focus & Time tools.\n• Clock with date, month navigation, and world clocks.\n• Media playback controls, artwork, audio visualizers, lyrics, and optional artwork-based accent colors.\n• Weather with city search, current conditions, hourly details, and a five-day forecast.\n• Wallpaper gallery with grid and carousel views.\n• Hot Corners, system tray, and battery status widget.")
                                                     color: win.theme.colors.textSecondary
                                                     font.family: win.theme.popup.font.family
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: ControlBus.fs(12)
+                                                    lineHeight: 1.35
                                                 }
                                             }
                                         }

@@ -9,8 +9,6 @@ import "../../layouts"
 import "../bus"
 
 // Performance — left-edge (bottom half) system monitor drawer.
-// Styled to match Notes & Todo and Control Center: segmented pill tab bar,
-// rounded section cards, theme tokens (light/dark/Matugen), and pin/close controls.
 // Uses native YASB 3 services (CpuMonitor, GpuMonitor, MemoryMonitor, NetworkTrafficMonitor)
 // loaded ONLY while the drawer is open, so steady-state idle overhead is zero.
 IslandDrawer {
@@ -37,10 +35,10 @@ IslandDrawer {
 
     property string activeTab: "overview" // "overview" | "details"
 
-    readonly property int maxSamples: 32
+    readonly property int maxSamples: ControlBus.prefs.perfSamples
     readonly property int sampleMs: Math.max(1000, Math.min(60000, ControlBus.performanceIntervalMs))
     readonly property int gpuSampleMs: Math.max(2000, Math.min(60000, ControlBus.performanceIntervalMs))
-    readonly property int panelWidth: Math.max(320, Math.min(400, ControlBus.notesTodoWidth))
+    readonly property int panelWidth: Math.max(320, Math.min(440, ControlBus.performanceWidth))
 
     // CPU state
     property real cpuPct: 0
@@ -91,6 +89,8 @@ IslandDrawer {
 
     property var netMonitorRef: null
     property int uptimeSeconds: -1
+
+    onShownChanged: if (shown && ControlBus.prefs.perfDefaultTab !== "last") activeTab = ControlBus.prefs.perfDefaultTab
 
     edge: "left"
     align: "end"
@@ -143,6 +143,7 @@ IslandDrawer {
     }
 
     function loadColor(pct: real, fallback: color): color {
+        if (!ControlBus.prefs.perfLoadColors) return fallback
         if (pct >= 85) return criticalColor
         if (pct >= 65) return warningColor
         return fallback
@@ -170,7 +171,7 @@ IslandDrawer {
             textFormat: Text.PlainText
             color: drawer.secondaryColor
             font.family: drawer.theme.popup.font.family
-            font.pixelSize: 11
+            font.pixelSize: ControlBus.fs(11)
         }
 
         Item { Layout.fillWidth: true }
@@ -181,7 +182,7 @@ IslandDrawer {
             elide: Text.ElideRight
             color: srow.valueColor
             font.family: drawer.theme.popup.font.family
-            font.pixelSize: 11
+            font.pixelSize: ControlBus.fs(11)
             font.weight: Font.DemiBold
         }
     }
@@ -217,7 +218,7 @@ IslandDrawer {
                     visible: scard.glyph.length > 0
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
-                    radius: 7
+                    radius: 8
                     color: Qt.alpha(scard.badgeColor, drawer.theme.dark ? 0.20 : 0.12)
 
                     SbGlyph {
@@ -234,7 +235,7 @@ IslandDrawer {
                     textFormat: Text.PlainText
                     color: drawer.textColor
                     font.family: drawer.theme.popup.font.family
-                    font.pixelSize: 12
+                    font.pixelSize: ControlBus.fs(12)
                     font.weight: Font.DemiBold
                 }
 
@@ -249,14 +250,13 @@ IslandDrawer {
                     border.width: 1
                     border.color: Qt.alpha(scard.badgeColor, 0.35)
 
-                    Text {
+                    SbRollingText {
                         id: badgeText
                         anchors.centerIn: parent
                         text: scard.badge
-                        textFormat: Text.PlainText
                         color: scard.badgeColor
                         font.family: drawer.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                         font.weight: Font.Bold
                     }
                 }
@@ -282,7 +282,7 @@ IslandDrawer {
         property bool autoScale: false
 
         Layout.fillWidth: true
-        implicitHeight: 92
+        implicitHeight: ControlBus.prefs.perfGraphs ? ControlBus.prefs.perfGraphHeight : 48
         radius: 14
         color: drawer.cardColor
         border.width: 1
@@ -301,7 +301,7 @@ IslandDrawer {
                     visible: card.glyph.length > 0
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
-                    radius: 7
+                    radius: 8
                     color: Qt.alpha(card.lineColor, drawer.theme.dark ? 0.20 : 0.12)
 
                     SbGlyph {
@@ -322,23 +322,24 @@ IslandDrawer {
                         textFormat: Text.PlainText
                         color: drawer.textColor
                         font.family: drawer.theme.popup.font.family
-                        font.pixelSize: 12
+                        font.pixelSize: ControlBus.fs(12)
                         font.weight: Font.DemiBold
                     }
 
                     Text {
                         Layout.fillWidth: true
-                        visible: card.subText.length > 0
+                        visible: ControlBus.prefs.perfSubtext && card.subText.length > 0
                         text: card.subText
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: drawer.tertiaryColor
                         font.family: drawer.theme.popup.font.family
-                        font.pixelSize: 10
+                        font.pixelSize: ControlBus.fs(10)
                     }
                 }
 
                 Rectangle {
+                    visible: card.autoScale || ControlBus.prefs.perfPercent
                     implicitWidth: valText.implicitWidth + 14
                     implicitHeight: 22
                     radius: 11
@@ -353,7 +354,7 @@ IslandDrawer {
                         textFormat: Text.PlainText
                         color: card.lineColor
                         font.family: drawer.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                         font.weight: Font.Bold
                     }
                 }
@@ -361,6 +362,7 @@ IslandDrawer {
 
             Canvas {
                 id: graph
+                visible: ControlBus.prefs.perfGraphs
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
@@ -371,6 +373,10 @@ IslandDrawer {
                     target: card
                     function onSamplesChanged() { graph.requestPaint() }
                     function onLineColorChanged() { graph.requestPaint() }
+                }
+                Connections {
+                    target: ControlBus
+                    function onPrefsChanged() { graph.requestPaint() }
                 }
 
                 onPaint: {
@@ -401,6 +407,17 @@ IslandDrawer {
                     const c = card.lineColor
                     const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`
 
+                    const style = ControlBus.prefs.perfGraphStyle
+                    if (style === "bars") {
+                        const step = width / data.length
+                        ctx.fillStyle = `rgba(${rgb}, 0.8)`
+                        for (let i = 0; i < data.length; i++) {
+                            const h = Math.min(1, data[i] / ceiling) * (height - 6) + 1
+                            ctx.fillRect(i * step, height - h, Math.max(1, step - 2), h)
+                        }
+                        return
+                    }
+
                     ctx.beginPath()
                     ctx.moveTo(0, height - 1)
                     for (let i = 0; i < data.length; i++) {
@@ -414,7 +431,8 @@ IslandDrawer {
                     grad.addColorStop(0, `rgba(${rgb}, 0.28)`)
                     grad.addColorStop(1, `rgba(${rgb}, 0.02)`)
                     ctx.fillStyle = grad
-                    ctx.fill()
+                    if (style === "area")
+                        ctx.fill()
 
                     ctx.beginPath()
                     for (let i = 0; i < data.length; i++) {
@@ -434,10 +452,9 @@ IslandDrawer {
     Item {
         id: surface
         implicitWidth: drawer.panelWidth
-        implicitHeight: Math.min(
-            drawer.bar && drawer.bar.height > 0 ? drawer.bar.height - 80 : 620,
-            Math.max(400, headerCol.implicitHeight + 24 + (drawer.activeTab === "overview" ? overviewCol.implicitHeight : detailsCol.implicitHeight))
-        )
+        readonly property real maxHeight: drawer.bar && drawer.bar.height > 0 ? drawer.bar.height - 80 : 620
+        implicitHeight: Math.min(maxHeight, ControlBus.performanceHeight > 0 ? ControlBus.performanceHeight
+            : Math.max(200, headerCol.implicitHeight + 24 + (drawer.activeTab === "overview" ? overviewCol.implicitHeight : detailsCol.implicitHeight)))
 
         Keys.onEscapePressed: event => {
             drawer.close()
@@ -446,7 +463,6 @@ IslandDrawer {
 
         // Native YASB 3 monitors — instantiated ONLY while the drawer is open.
         Loader {
-            id: monitorsLoader
             active: drawer.shown && ControlBus.performanceEnabled
 
             sourceComponent: Item {
@@ -591,7 +607,7 @@ IslandDrawer {
                         height: parent.height - 6
                         width: (parent.width - 6) / 2
                         x: drawer.activeTab === "overview" ? 3 : 3 + width
-                        radius: 11
+                        radius: 12
                         color: drawer.accentColor
 
                         Behavior on x {
@@ -614,19 +630,19 @@ IslandDrawer {
                                     theme: drawer.theme
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "show_chart"
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                     color: drawer.activeTab === "overview" ? drawer.onAccentColor : drawer.secondaryColor
-                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: qsTr("Overview")
                                     textFormat: Text.PlainText
                                     font.family: drawer.theme.popup.font.family
-                                    font.pixelSize: 12
+                                    font.pixelSize: ControlBus.fs(12)
                                     font.weight: Font.DemiBold
                                     color: drawer.activeTab === "overview" ? drawer.onAccentColor : drawer.secondaryColor
-                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                 }
                             }
 
@@ -648,19 +664,19 @@ IslandDrawer {
                                     theme: drawer.theme
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "memory"
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                     color: drawer.activeTab === "details" ? drawer.onAccentColor : drawer.secondaryColor
-                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: qsTr("Details")
                                     textFormat: Text.PlainText
                                     font.family: drawer.theme.popup.font.family
-                                    font.pixelSize: 12
+                                    font.pixelSize: ControlBus.fs(12)
                                     font.weight: Font.DemiBold
                                     color: drawer.activeTab === "details" ? drawer.onAccentColor : drawer.secondaryColor
-                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                    Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
                                 }
                             }
 
@@ -696,6 +712,7 @@ IslandDrawer {
                     spacing: 9
 
                     SparklineCard {
+                        visible: ControlBus.prefs.perfShowCpu
                         label: qsTr("CPU")
                         glyph: "memory"
                         subText: drawer.cpuFreqGhz > 0
@@ -708,7 +725,7 @@ IslandDrawer {
                     }
 
                     SparklineCard {
-                        visible: drawer.gpuAvailable
+                        visible: drawer.gpuAvailable && ControlBus.prefs.perfShowGpu
                         label: qsTr("GPU")
                         glyph: "developer_board"
                         subText: {
@@ -728,6 +745,7 @@ IslandDrawer {
                     }
 
                     SparklineCard {
+                        visible: ControlBus.prefs.perfShowRam
                         label: qsTr("Memory")
                         glyph: "storage"
                         subText: drawer.ramTotalGb > 0
@@ -740,6 +758,7 @@ IslandDrawer {
                     }
 
                     SparklineCard {
+                        visible: ControlBus.prefs.perfShowNet
                         label: qsTr("Network")
                         glyph: "swap_vert"
                         subText: drawer.netConnected
@@ -753,6 +772,7 @@ IslandDrawer {
 
                     // Compact session summary strip
                     Rectangle {
+                        visible: ControlBus.prefs.perfShowSession
                         Layout.fillWidth: true
                         implicitHeight: 34
                         radius: 12
@@ -780,7 +800,7 @@ IslandDrawer {
                                 textFormat: Text.PlainText
                                 color: drawer.secondaryColor
                                 font.family: drawer.theme.popup.font.family
-                                font.pixelSize: 11
+                                font.pixelSize: ControlBus.fs(11)
                             }
 
                             Text {
@@ -788,7 +808,7 @@ IslandDrawer {
                                 textFormat: Text.PlainText
                                 color: drawer.textColor
                                 font.family: drawer.theme.popup.font.family
-                                font.pixelSize: 11
+                                font.pixelSize: ControlBus.fs(11)
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -803,6 +823,7 @@ IslandDrawer {
                     spacing: 9
 
                     SectionCard {
+                        visible: ControlBus.prefs.perfShowCpu
                         title: qsTr("Processor")
                         glyph: "memory"
                         badge: `${Math.round(drawer.cpuPct)}%`
@@ -827,7 +848,7 @@ IslandDrawer {
                         GridLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
-                            visible: (drawer.cpuCorePcts || []).length > 0
+                            visible: ControlBus.prefs.perfCores && (drawer.cpuCorePcts || []).length > 0
                             columns: Math.min(8, Math.max(4, Math.ceil((drawer.cpuCorePcts || []).length / 2)))
                             columnSpacing: 4
                             rowSpacing: 4
@@ -852,7 +873,7 @@ IslandDrawer {
                                         opacity: 0.85
 
                                         Behavior on height {
-                                            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                            NumberAnimation { duration: ControlBus.ms(240); easing.type: Easing.OutCubic }
                                         }
                                     }
                                 }
@@ -861,7 +882,7 @@ IslandDrawer {
                     }
 
                     SectionCard {
-                        visible: drawer.gpuAvailable
+                        visible: drawer.gpuAvailable && ControlBus.prefs.perfShowGpu
                         title: drawer.gpuName.length > 0 ? drawer.gpuName : qsTr("Graphics")
                         glyph: "developer_board"
                         badge: `${Math.round(drawer.gpuPct)}%`
@@ -895,6 +916,7 @@ IslandDrawer {
                     }
 
                     SectionCard {
+                        visible: ControlBus.prefs.perfShowRam
                         title: qsTr("Memory")
                         glyph: "storage"
                         badge: `${Math.round(drawer.ramPct)}%`
@@ -920,6 +942,7 @@ IslandDrawer {
                     }
 
                     SectionCard {
+                        visible: ControlBus.prefs.perfShowNet
                         title: qsTr("Network")
                         glyph: "swap_vert"
                         badge: drawer.netConnected ? qsTr("Online") : qsTr("Offline")
@@ -969,7 +992,7 @@ IslandDrawer {
                                 textFormat: Text.PlainText
                                 color: drawer.textColor
                                 font.family: drawer.theme.popup.font.family
-                                font.pixelSize: 11
+                                font.pixelSize: ControlBus.fs(11)
                                 font.weight: Font.Medium
                             }
 

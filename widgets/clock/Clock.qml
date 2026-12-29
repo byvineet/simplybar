@@ -17,10 +17,11 @@ Item {
         required property Theme theme
 
         // Bar display (compact two-tone pill)
-        property string dateFormat: "ddd, d MMM"
-        property string timeFormat: ControlBus.clock24Hour ? "HH:mm" : "hh:mm AP"
+        property string dateFormat: ControlBus.prefs.clockDateStyle
+        property string timeFormat: (ControlBus.clock24Hour ? "HH:mm" : "hh:mm") + (ControlBus.prefs.clockSeconds ? ":ss" : "") + (ControlBus.clock24Hour ? "" : " AP")
         property string locale: ""
-        property bool showDate: ControlBus.clockShowDate
+        property bool showDate: ControlBus.prefs.clockDisplay !== "time"
+        property bool showTime: ControlBus.prefs.clockDisplay !== "date"
         property bool showIcon: ControlBus.clockShowIcon
 
         // Optional world clocks, managed from Settings → Widgets → Clock.
@@ -63,20 +64,18 @@ Item {
     readonly property Settings settings: Settings { theme: root.theme }
 
     readonly property int cellWidth: settings.showWeekNumbers ? 34 : 38
-    readonly property int cellHeight: 32
+    readonly property int cellHeight: 40
     readonly property int weekNumberColumnWidth: settings.showWeekNumbers ? 26 : 0
     // Keep the header and date grid on the exact same fixed-width columns.
     readonly property int calendarGridWidth: weekNumberColumnWidth + (7 * cellWidth)
 
     // Live clock state
-    property bool timeOnly: true
     property string barDateText: ""
     property string barTimeText: ""
     property string heroMainTimeText: ""
     property string heroSecondsText: ""
     property string heroPeriodText: ""
     property string heroDateText: ""
-    property bool copiedNotice: false
 
     // Calendar state
     property int todayYear: 2026
@@ -103,13 +102,8 @@ Item {
     property int holidayRequestLastYear: 0
     property int holidayQueuedYear: 0
     property bool holidayQueuedForce: false
-    property bool eventPaneOpen: false
-    property real eventPaneWidth: 0
+    property string calendarPage: "day"
     property bool eventFormOpen: false
-    property bool holidayListOpen: false
-    property real holidayListHeight: 0
-    property bool upcomingListOpen: false
-    property real upcomingListHeight: 0
     property string eventCategory: "event"
     property string calendarHolidayStatus: ""
     property bool holidayFetchFailed: false
@@ -127,12 +121,6 @@ Item {
             return qsTr("Loading public holidays…")
         return ""
     }
-    Behavior on eventPaneWidth { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-    Behavior on holidayListHeight { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-    Behavior on upcomingListHeight { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-    onEventPaneOpenChanged: eventPaneWidth = eventPaneOpen ? 280 : 0
-    onHolidayListOpenChanged: updateHolidayListHeight()
-    onUpcomingListOpenChanged: updateUpcomingListHeight()
 
     readonly property bool hasSecondsInBar: settings.timeFormat.indexOf("s") !== -1
     readonly property bool is12HourFormat: settings.timeFormat.indexOf("AP") !== -1
@@ -168,7 +156,12 @@ Item {
     Connections {
         target: ControlBus
         function onClock24HourChanged() { root.updateClock() }
-        function onClockShowDateChanged() { root.updateClock() }
+        function onPrefsChanged() {
+            Qt.callLater(root.updateClock)
+            // Turning seconds on must not wait for the next minute
+            tickTimer.interval = tickTimer.nextInterval()
+            tickTimer.restart()
+        }
         function onClockTimeZonesChanged() { root.updateWorldClocks() }
         function onCalendarShowWeekNumbersChanged() { root.rebuildCalendar() }
         function onCalendarFirstDayOfWeekChanged() { root.rebuildCalendar() }
@@ -354,8 +347,7 @@ Item {
                 zone: zone,
                 label: label,
                 timeText: timeText,
-                metaText: `${dayRel} · ${offsetStr}`,
-                copyText: `${label}: ${timeText} (${dayRel})`
+                metaText: `${dayRel} · ${offsetStr}`
             })
         }
         worldClockRows = rows
@@ -482,27 +474,6 @@ Item {
         })
     }
 
-    function updateHolidayListHeight() {
-    if (!holidayListOpen) {
-        holidayListHeight = 0
-        return
-    }
-
-    holidayListHeight = monthHolidayRows.length > 0
-        ? Math.min(176, monthHolidayRows.length * 34)
-        : 36
-    }
-
-    function updateUpcomingListHeight() {
-        if (!upcomingListOpen) {
-            upcomingListHeight = 0
-            return
-        }
-        upcomingListHeight = upcomingEventRows.length > 0
-            ? Math.min(154, Math.max(44, upcomingEventRows.length * 31 + 4))
-            : 44
-    }
-
     function selectUpcomingEvent(event) {
         if (!event || !event.date)
             return
@@ -514,7 +485,7 @@ Item {
         selectedDay = Number(parts[2])
         selectedKey = makeKey(selectedYear, selectedMonth, selectedDay)
         setDisplayedMonth(selectedYear, selectedMonth)
-        eventPaneOpen = true
+        calendarPage = "day"
         eventFormOpen = false
         rebuildCalendar()
         loadPublicHolidays(viewYear)
@@ -1334,8 +1305,6 @@ Item {
 
         upcomingEventRows = buildUpcomingEvents()
         monthHolidayRows = buildMonthHolidayRows()
-        updateUpcomingListHeight()
-        updateHolidayListHeight()
 
         // Use UTC for date-only arithmetic so DST/local UTC offsets cannot
         // shift a day into the previous or next calendar column.
@@ -1390,7 +1359,7 @@ Item {
         selectedMonth = todayMonth
         selectedDay = todayDay
         selectedKey = todayKey
-        eventPaneOpen = false
+        calendarPage = "day"
         eventFormOpen = false
         eventCategory = "event"
         rebuildCalendar()
@@ -1403,7 +1372,7 @@ Item {
         selectedMonth = cell.month
         selectedDay = cell.day
         selectedKey = cell.key
-        eventPaneOpen = true
+        calendarPage = "day"
         eventFormOpen = false
         eventCategory = "event"
         if (!cell.isCurrentMonth) {
@@ -1413,16 +1382,8 @@ Item {
         }
     }
 
-    function copyToClipboard(text) {
-        clipboardHelper.text = text
-        clipboardHelper.selectAll()
-        clipboardHelper.copy()
-        copiedNotice = true
-        copiedTimer.restart()
-    }
-
     function collapseCalendarDetails() {
-        eventPaneOpen = false
+        calendarPage = "day"
         eventFormOpen = false
         eventCategory = "event"
     }
@@ -1440,15 +1401,18 @@ Item {
         updateClock()
     }
 
-    TextEdit {
-        id: clipboardHelper
-        visible: false
-    }
-
+    // QML's XMLHttpRequest has no working timeout: give up on a holiday request that never answers
     Timer {
-        id: copiedTimer
-        interval: 1400
-        onTriggered: root.copiedNotice = false
+        interval: 30000
+        running: root.holidayFeedLoading
+        onTriggered: {
+            root.holidaySourceGeneration += 1
+            root.finishHolidayRequests(Object.keys(root.holidayRequests))
+            root.calendarHolidayStatus = qsTr("Could not refresh public holidays. Try again later.")
+            root.holidayFetchFailed = true
+            root.rebuildCalendar()
+            root.loadQueuedHolidayRequest()
+        }
     }
 
     Timer {
@@ -1469,14 +1433,14 @@ Item {
         }
     }
 
-    Hotkey {
+    SbHotkey {
+        action: "clockHotkey"
         keys: ControlBus.clockEnabled ? ControlBus.clockHotkey.trim() : ""
         onActivated: root.togglePopup()
     }
 
     // BAR TRIGGER PILL (28px height, 10px radius)
     Rectangle {
-        id: barPill
         anchors.verticalCenter: parent.verticalCenter
         width: root.width
         height: 28
@@ -1498,15 +1462,15 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "schedule"
                 font.family: root.theme.bar.iconFont.family
-                font.pixelSize: 13
+                font.pixelSize: root.theme.bar.iconFont.pixelSize - 3
                 color: calendarDrawer.shown ? root.settings.accentColor : root.theme.colors.textSecondary
 
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
             }
 
             Label {
                 id: barDateLabel
-                visible: !root.timeOnly && root.settings.showDate && root.barDateText.length > 0
+                visible: root.settings.showDate && root.barDateText.length > 0
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.barDateText
                 font.family: root.theme.bar.font.family
@@ -1517,7 +1481,7 @@ Item {
             }
 
             Rectangle {
-                visible: barDateLabel.visible && root.barTimeText.length > 0
+                visible: ControlBus.prefs.clockSeparator && root.settings.showTime && barDateLabel.visible && root.barTimeText.length > 0
                 anchors.verticalCenter: parent.verticalCenter
                 width: 3
                 height: 3
@@ -1526,23 +1490,23 @@ Item {
                     ? Qt.alpha(root.settings.accentColor, 0.85)
                     : Qt.alpha(root.theme.colors.textTertiary, 0.70)
 
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
             }
 
             Label {
-                id: barTimeLabel
+                visible: root.settings.showTime
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.barTimeText
                 font.family: root.theme.bar.font.family
                 font.pixelSize: root.theme.bar.font.pixelSize
                 font.weight: Font.DemiBold
                 font.letterSpacing: root.theme.bar.font.letterSpacing
-                color: root.theme.colors.text
+                color: ControlBus.prefs.clockAccentTime ? root.settings.accentColor : root.theme.colors.text
             }
 
             // Live Pomodoro / Timer / Stopwatch badge synced via ControlBus
             Row {
-                visible: ControlBus.activeTimerText !== ""
+                visible: ControlBus.prefs.clockShowTimer && ControlBus.activeTimerText !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
 
@@ -1568,7 +1532,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: ControlBus.activeTimerText
                     font.family: root.theme.bar.font.family
-                    font.pixelSize: 12
+                    font.pixelSize: root.theme.bar.font.pixelSize - 1
                     font.weight: Font.DemiBold
                     color: ControlBus.activeTimerRunning ? root.settings.accentColor : root.theme.colors.textSecondary
                 }
@@ -1579,20 +1543,135 @@ Item {
             id: barMouse
             anchors.fill: parent
             hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
             onClicked: function(mouse) {
                 if (mouse.button === Qt.RightButton) {
-                    if (ControlBus.activeTimerText !== "")
+                    if (ControlBus.prefs.clockShowTimer && ControlBus.activeTimerText !== "")
                         ControlBus.toggleActiveTimer()
-                } else if (mouse.button === Qt.MiddleButton) {
-                    const clip = (!root.timeOnly && root.barDateText.length > 0)
-                        ? `${root.barDateText} · ${root.barTimeText}`
-                        : root.barTimeText
-                    root.copyToClipboard(clip)
                 } else {
                     root.togglePopup()
                 }
+            }
+        }
+    }
+
+    // The popup's pieces, in the same card style as the weather and battery popups
+    component CalendarCard: Rectangle {
+        radius: 12
+        color: root.theme.colors.card
+        border.width: 1
+        border.color: root.theme.colors.cardBorder
+    }
+
+    component CalendarButton: Rectangle {
+        id: button
+
+        property string text
+        property bool icon: false
+        property bool checked: false
+        signal clicked()
+
+        implicitWidth: Math.max(26, buttonLabel.implicitWidth + (icon ? 8 : 18))
+        implicitHeight: 26
+        radius: 8
+        color: checked ? root.settings.accentColor
+            : buttonMouse.containsMouse ? root.theme.colors.controlHover : root.theme.colors.control
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(120) } }
+
+        Text {
+            id: buttonLabel
+            anchors.centerIn: parent
+            text: button.text
+            color: button.checked ? root.settings.todayTextColor : root.settings.popupTextColor
+            font.family: button.icon ? root.settings.iconFont.family : root.settings.popupFont.family
+            font.pixelSize: button.icon ? 14 : ControlBus.fs(11)
+            font.weight: button.icon ? Font.Normal : Font.DemiBold
+        }
+
+        MouseArea {
+            id: buttonMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: button.clicked()
+        }
+    }
+
+    component CalendarRow: Rectangle {
+        id: entry
+
+        property string title
+        property string detail
+        property string value
+        property color marker: "transparent"
+        property bool removable: false
+        signal clicked()
+        signal removed()
+
+        implicitHeight: 42
+        radius: 10
+        color: entryMouse.containsMouse ? root.theme.colors.hover : root.theme.colors.card
+
+        MouseArea {
+            id: entryMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: entry.clicked()
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 8
+            spacing: 8
+
+            Rectangle {
+                visible: entry.marker.a > 0
+                implicitWidth: 3
+                implicitHeight: 22
+                radius: 2
+                color: entry.marker
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: entry.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: root.settings.popupTextColor
+                    font.family: root.settings.popupFont.family
+                    font.pixelSize: ControlBus.fs(12)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: entry.detail
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: root.settings.popupTertiaryTextColor
+                    font.family: root.settings.popupFont.family
+                    font.pixelSize: ControlBus.fs(10)
+                }
+            }
+
+            Text {
+                visible: text !== ""
+                text: entry.value
+                color: root.settings.popupTextColor
+                font.family: root.settings.popupFont.family
+                font.pixelSize: ControlBus.fs(14)
+                font.weight: Font.DemiBold
+                font.features: ({ "tnum": 1 })
+            }
+
+            CalendarButton {
+                visible: entry.removable
+                text: "close"
+                icon: true
+                onClicked: entry.removed()
             }
         }
     }
@@ -1602,12 +1681,10 @@ Item {
     // the click-pinned full panel carries the calendar.
     property Component popout: Component {
         Item {
-            id: clockHoverPopout
             implicitWidth: 150
             implicitHeight: 60
 
             ColumnLayout {
-                id: clockHoverLayout
                 anchors.fill: parent
                 spacing: 6
 
@@ -1628,7 +1705,7 @@ Item {
                         text: root.todayDay
                         color: root.settings.accentColor
                         font.family: root.settings.popupFont.family
-                        font.pixelSize: 34
+                        font.pixelSize: ControlBus.fs(34)
                         font.weight: Font.DemiBold
                     }
 
@@ -1698,8 +1775,6 @@ Item {
         onShownChanged: {
             if (!shown) {
                 root.collapseCalendarDetails()
-                root.holidayListOpen = false
-                root.upcomingListOpen = false
             }
         }
 
@@ -1711,29 +1786,175 @@ Item {
         title: qsTr("Calendar")
 
         RowLayout {
-            spacing: 14
+            spacing: 8
 
+            // LEFT — the month
+            CalendarCard {
+                Layout.preferredWidth: root.calendarGridWidth + 16
+                Layout.preferredHeight: 320
+
+                ColumnLayout {
+                    x: 8
+                    y: 8
+                    width: root.calendarGridWidth
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 6
+                            text: root.monthYearText
+                            color: root.settings.popupTextColor
+                            font: root.settings.popupTitleFont
+                        }
+
+                        CalendarButton {
+                            text: qsTr("Today")
+                            onClicked: root.jumpToToday()
+                        }
+
+                        Repeater {
+                            model: [{ glyph: "chevron_left", offset: -1 }, { glyph: "chevron_right", offset: 1 }]
+                            delegate: CalendarButton {
+                                required property var modelData
+                                text: modelData.glyph
+                                icon: true
+                                onClicked: root.stepMonth(modelData.offset)
+                            }
+                        }
+                    }
+
+                    Row {
+                        Label {
+                            visible: root.settings.showWeekNumbers
+                            width: root.weekNumberColumnWidth
+                            text: qsTr("Wk")
+                            color: root.settings.popupTertiaryTextColor
+                            font.family: root.settings.popupFont.family
+                            font.pixelSize: ControlBus.fs(11)
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Repeater {
+                            model: root.weekdayHeaders
+                            delegate: Text {
+                                required property string modelData
+                                width: root.cellWidth
+                                text: modelData
+                                color: root.settings.popupTertiaryTextColor
+                                font.family: root.settings.popupFont.family
+                                font.pixelSize: ControlBus.fs(11)
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
+                    }
+
+                    Column {
+                        Repeater {
+                            model: root.calendarDays.length / 7
+
+                            delegate: Row {
+                                id: weekRow
+                                required property int index
+
+                                Label {
+                                    visible: root.settings.showWeekNumbers
+                                    width: root.weekNumberColumnWidth
+                                    height: root.cellHeight
+                                    text: String(root.weekNumbersList[weekRow.index] ?? "")
+                                    color: root.settings.popupTertiaryTextColor
+                                    font.family: root.settings.popupFont.family
+                                    font.pixelSize: ControlBus.fs(10)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+
+                                Repeater {
+                                    model: 7
+
+                                    delegate: Item {
+                                        id: dayCell
+                                        required property int index
+                                        readonly property var cell: root.calendarDays[weekRow.index * 7 + dayCell.index] ?? null
+                                        readonly property bool today: cell?.isToday === true
+                                        readonly property bool selected: cell?.key === root.selectedKey
+
+                                        width: root.cellWidth
+                                        height: root.cellHeight
+
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 32
+                                            height: 32
+                                            radius: 10
+                                            color: dayCell.today ? root.settings.accentColor
+                                                : dayMouse.containsMouse ? root.theme.colors.hover : "transparent"
+                                            border.width: dayCell.selected && !dayCell.today ? 1 : 0
+                                            border.color: root.settings.accentColor
+                                            Behavior on color { ColorAnimation { duration: ControlBus.ms(120) } }
+                                        }
+
+                                        Label {
+                                            anchors.centerIn: parent
+                                            text: dayCell.cell ? dayCell.cell.day : ""
+                                            color: dayCell.today ? root.settings.todayTextColor
+                                                : dayCell.cell?.isCurrentMonth === true
+                                                    ? root.settings.popupTextColor
+                                                    : root.settings.popupTertiaryTextColor
+                                            font.family: root.settings.popupFont.family
+                                            font.pixelSize: ControlBus.fs(12)
+                                            font.weight: dayCell.today ? Font.DemiBold : Font.Normal
+                                        }
+
+                                        Rectangle {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: 4
+                                            width: 4
+                                            height: 4
+                                            radius: 2
+                                            visible: (dayCell.cell?.eventCount ?? 0) > 0
+                                            color: dayCell.today ? root.settings.todayTextColor
+                                                : dayCell.cell?.hasHoliday === true || dayCell.cell?.hasFestival === true
+                                                    ? root.theme.colors.success : root.settings.accentColor
+                                        }
+
+                                        MouseArea {
+                                            id: dayMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: if (dayCell.cell) root.selectDay(dayCell.cell)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // RIGHT — time, then one list at a time
             ColumnLayout {
-                id: calendarMain
-                Layout.preferredWidth: root.calendarGridWidth
-                Layout.minimumWidth: root.calendarGridWidth
-                Layout.maximumWidth: root.calendarGridWidth
-                spacing: 10
-
-            // HERO CLOCK HEADER
-            RowLayout {
-                Layout.fillWidth: true
+                Layout.preferredWidth: 300
+                Layout.maximumWidth: 300
+                Layout.preferredHeight: 320
+                Layout.maximumHeight: 320
                 spacing: 8
 
-                Item {
+                CalendarCard {
                     Layout.fillWidth: true
-                    implicitHeight: heroCol.implicitHeight
+                    Layout.preferredHeight: 76
 
                     ColumnLayout {
-                        id: heroCol
-
                         anchors.fill: parent
-                        spacing: 2
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 8
+                        spacing: 0
 
                         RowLayout {
                             spacing: 4
@@ -1741,42 +1962,28 @@ Item {
                             Label {
                                 Layout.alignment: Qt.AlignBaseline
                                 text: root.heroMainTimeText
-                                font.family: root.settings.popupFont.family
-                                font.pixelSize: 28
-                                font.weight: Font.DemiBold
                                 color: root.settings.popupTextColor
+                                font.family: root.settings.popupFont.family
+                                font.pixelSize: ControlBus.fs(28)
+                                font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
                             }
-
                             Label {
                                 Layout.alignment: Qt.AlignBaseline
-                                Layout.preferredWidth: 24
                                 text: root.heroSecondsText
-                                font.family: root.settings.popupFont.family
-                                font.pixelSize: 14
-                                font.weight: Font.Medium
                                 color: root.settings.popupTertiaryTextColor
+                                font.family: root.settings.popupFont.family
+                                font.pixelSize: ControlBus.fs(14)
+                                font.features: ({ "tnum": 1 })
                             }
-
-                            Rectangle {
-                                visible: root.is12HourFormat && root.heroPeriodText.length > 0
-                                Layout.alignment: Qt.AlignVCenter
-                                Layout.leftMargin: 2
-                                implicitWidth: Math.round(periodLabel.implicitWidth + 12)
-                                implicitHeight: 20
-                                radius: 6
-                                color: Qt.alpha(root.settings.accentColor, 0.14)
-                                border.width: 1
-                                border.color: Qt.alpha(root.settings.accentColor, 0.28)
-
-                                Label {
-                                    id: periodLabel
-                                    anchors.centerIn: parent
-                                    text: root.heroPeriodText
-                                    font.family: root.settings.popupFont.family
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
-                                    color: root.settings.accentColor
-                                }
+                            Label {
+                                Layout.alignment: Qt.AlignBaseline
+                                visible: root.is12HourFormat
+                                text: root.heroPeriodText
+                                color: root.settings.popupSecondaryTextColor
+                                font.family: root.settings.popupFont.family
+                                font.pixelSize: ControlBus.fs(12)
+                                font.weight: Font.DemiBold
                             }
                         }
 
@@ -1784,932 +1991,280 @@ Item {
                             Layout.fillWidth: true
                             text: root.heroDateText
                             elide: Text.ElideRight
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 12
                             color: root.settings.popupSecondaryTextColor
+                            font.family: root.settings.popupFont.family
+                            font.pixelSize: ControlBus.fs(12)
                         }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.copyToClipboard(`${root.heroDateText}, ${root.heroMainTimeText}${root.heroSecondsText} ${root.heroPeriodText}`.trim())
                     }
                 }
 
-                // The "Today" reset pill
                 Rectangle {
-                    id: todayBtn
+                    id: tabs
 
-                    Layout.alignment: Qt.AlignTop
-                    implicitWidth: Math.round(todayRow.implicitWidth + 16)
-                    implicitHeight: 26
-                    radius: 8
-                    color: todayBtnMouse.containsMouse
-                        ? Qt.alpha(root.settings.accentColor, 0.22)
-                        : Qt.alpha(root.settings.accentColor, 0.14)
+                    readonly property var pages: [
+                        { id: "day", name: qsTr("Day"), shown: true },
+                        { id: "upcoming", name: qsTr("Upcoming"), shown: ControlBus.calendarShowUpcomingEvents },
+                        { id: "holidays", name: qsTr("Holidays"), shown: ControlBus.calendarShowPublicHolidays },
+                        { id: "clocks", name: qsTr("Clocks"), shown: root.worldClockRows.length > 0 }
+                    ].filter(page => page.shown)
+                    // Falls back to the day when the open tab is turned off
+                    readonly property int current: Math.max(0, pages.findIndex(page => page.id === root.calendarPage))
+                    readonly property string page: pages[current].id
+                    readonly property real segment: (width - 6) / pages.length
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    radius: 10
+                    color: root.theme.colors.card
                     border.width: 1
-                    border.color: Qt.alpha(root.settings.accentColor, 0.32)
-                    scale: todayBtnMouse.pressed ? 0.93 : 1.0
+                    border.color: root.theme.colors.cardBorder
 
-                    Behavior on color { ColorAnimation { duration: 150 } }
-                    Behavior on border.color { ColorAnimation { duration: 150 } }
-                    Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    SbSlidingHighlight {
+                        x: 3 + tabs.current * tabs.segment
+                        y: 3
+                        width: tabs.segment
+                        height: 24
+                        radius: 8
+                        color: root.settings.accentColor
+                        border.width: 0
+                    }
 
                     Row {
-                        id: todayRow
-                        anchors.centerIn: parent
-                        spacing: 5
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 4
-                            height: 4
-                            radius: 2
-                            color: root.settings.accentColor
-                        }
-
-                        Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: qsTr("Today")
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            color: root.settings.accentColor
-                        }
-                    }
-
-                    MouseArea {
-                        id: todayBtnMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.jumpToToday()
-                    }
-                }
-            }
-
-            // MONTH HEADER + NAVIGATION
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 4
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.monthYearText
-                    color: root.settings.popupTextColor
-                    font: root.settings.popupTitleFont
-                }
-
-                Repeater {
-                    model: [{ glyph: "chevron_left", offset: -1 }, { glyph: "chevron_right", offset: 1 }]
-
-                    delegate: Label {
-                        id: step
-
-                        required property var modelData
-
-                        text: modelData.glyph
-                        color: stepHover.hovered ? root.settings.accentColor : root.settings.popupSecondaryTextColor
-                        font.family: root.settings.iconFont.family
-                        font.pixelSize: 12
-                        leftPadding: 8
-                        rightPadding: 8
-
-                        Behavior on color { ColorAnimation { duration: 150 } }
-
-                        HoverHandler {
-                            id: stepHover
-                            cursorShape: Qt.PointingHandCursor
-                        }
-                        TapHandler {
-                            onTapped: root.stepMonth(step.modelData.offset)
-                        }
-                    }
-                }
-            }
-
-            // WEEKDAY HEADERS
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredWidth: root.calendarGridWidth
-                Layout.minimumWidth: root.calendarGridWidth
-                Layout.maximumWidth: root.calendarGridWidth
-                spacing: 0
-
-                Label {
-                    visible: root.settings.showWeekNumbers
-                    Layout.preferredWidth: root.weekNumberColumnWidth
-                    Layout.minimumWidth: root.weekNumberColumnWidth
-                    Layout.maximumWidth: root.weekNumberColumnWidth
-                    text: "Wk"
-                    color: root.settings.popupTertiaryTextColor
-                    font: root.settings.popupFont
-                    horizontalAlignment: Text.AlignHCenter
-                }
-
-                Repeater {
-                    model: root.weekdayHeaders
-
-                    delegate: Text {
-                        required property string modelData
-
-                        Layout.fillWidth: false
-                        Layout.preferredWidth: root.cellWidth
-                        Layout.minimumWidth: root.cellWidth
-                        Layout.maximumWidth: root.cellWidth
-
-                        text: modelData
-                        color: root.settings.popupTertiaryTextColor
-                        font: root.settings.popupFont
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                }
-            }
-
-            // THE MONTH GRID
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.preferredWidth: root.calendarGridWidth
-                Layout.minimumWidth: root.calendarGridWidth
-                Layout.maximumWidth: root.calendarGridWidth
-                spacing: 0
-
-                Repeater {
-                    model: root.calendarDays.length / 7
-
-                    delegate: RowLayout {
-                        id: weekRow
-
-                        required property int index
-
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: root.calendarGridWidth
-                        Layout.minimumWidth: root.calendarGridWidth
-                        Layout.maximumWidth: root.calendarGridWidth
-                        spacing: 0
-
-                        Label {
-                            visible: root.settings.showWeekNumbers
-                            Layout.preferredWidth: root.weekNumberColumnWidth
-                            Layout.minimumWidth: root.weekNumberColumnWidth
-                            Layout.maximumWidth: root.weekNumberColumnWidth
-                            Layout.preferredHeight: root.cellHeight
-                            text: String(root.weekNumbersList[weekRow.index] ?? "")
-                            color: root.settings.popupTertiaryTextColor
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 10
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
+                        x: 3
+                        y: 3
                         Repeater {
-                            model: 7
-
-                            delegate: Item {
-                                id: dayCell
-
-                                required property int index
-
-                                readonly property var cell: root.calendarDays[weekRow.index * 7 + dayCell.index] ?? null
-
-                                Layout.preferredWidth: root.cellWidth
-                                Layout.preferredHeight: root.cellHeight
-
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: 26
-                                    height: 26
-                                    radius: 13
-                                    color: dayCell.cell?.isToday === true
-                                        ? root.settings.accentColor
-                                        : (dayCell.cell?.key === root.selectedKey
-                                            ? Qt.alpha(root.settings.accentColor, root.theme.dark ? 0.16 : 0.12)
-                                            : "transparent")
-                                    border.width: dayCell.cell?.key === root.selectedKey && dayCell.cell?.isToday !== true ? 1 : 0
-                                    border.color: Qt.alpha(root.settings.accentColor, 0.30)
-                                }
-
-                                Label {
-                                    anchors.centerIn: parent
-                                    text: dayCell.cell ? dayCell.cell.day : ""
-                                    color: dayCell.cell?.isToday === true
-                                        ? root.settings.todayTextColor
-                                        : dayCell.cell?.isCurrentMonth === true
-                                            ? root.settings.popupTextColor
-                                            : root.settings.popupTertiaryTextColor
-                                    font.family: root.settings.popupFont.family
-                                    font.pixelSize: 12
-                                    font.weight: dayCell.cell?.isToday === true ? Font.DemiBold : Font.Normal
-                                }
-
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.bottom: parent.bottom
-                                    anchors.bottomMargin: 2
-                                    width: 4
-                                    height: 4
-                                    radius: 2
-                                    visible: (dayCell.cell?.eventCount ?? 0) > 0
-                                    color: dayCell.cell?.hasHoliday === true || dayCell.cell?.hasFestival === true
-                                        ? root.theme.colors.success
-                                        : root.settings.accentColor
-                                }
+                            model: tabs.pages
+                            delegate: Text {
+                                id: tab
+                                required property var modelData
+                                width: tabs.segment
+                                height: 24
+                                text: modelData.name
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: tabs.page === modelData.id ? root.settings.todayTextColor : root.settings.popupSecondaryTextColor
+                                font.family: root.settings.popupFont.family
+                                font.pixelSize: ControlBus.fs(11)
+                                font.weight: Font.DemiBold
 
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (dayCell.cell)
-                                            root.selectDay(dayCell.cell)
-                                    }
+                                    onClicked: root.calendarPage = tab.modelData.id
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // WORLD CLOCKS
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                visible: root.worldClockRows.length > 0
-                color: root.theme.colors.divider
-            }
-
-            Repeater {
-                model: root.worldClockRows
-
-                delegate: RowLayout {
-                    id: worldRow
-
-                    required property var modelData
-
+                CalendarCard {
                     Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+
+                    // SELECTED DAY
+                    ScrollView {
+                        id: dayScroll
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        visible: tabs.page === "day"
+                        clip: true
+                        contentWidth: availableWidth
+
+                        ColumnLayout {
+                            width: dayScroll.availableWidth
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 4
+                                    text: Qt.locale().toString(new Date(root.selectedYear, root.selectedMonth, root.selectedDay), "dddd, d MMMM")
+                                    color: root.settings.popupTextColor
+                                    font: root.settings.popupTitleFont
+                                    elide: Text.ElideRight
+                                }
+                                CalendarButton {
+                                    text: root.eventFormOpen ? "close" : "add"
+                                    icon: true
+                                    onClicked: root.eventFormOpen = !root.eventFormOpen
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.eventFormOpen
+                                spacing: 6
+
+                                TextField {
+                                    id: eventTitleField
+                                    Layout.fillWidth: true
+                                    implicitHeight: 32
+                                    placeholderText: qsTr("Event title")
+                                    color: root.settings.popupTextColor
+                                    font.family: root.settings.popupFont.family
+                                    font.pixelSize: ControlBus.fs(12)
+                                    background: Rectangle {
+                                        radius: 8
+                                        color: root.settings.controlColor
+                                        border.width: 1
+                                        border.color: root.settings.controlBorderColor
+                                    }
+                                }
+                                TextArea {
+                                    id: eventDescriptionField
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 52
+                                    placeholderText: qsTr("Details (optional)")
+                                    color: root.settings.popupTextColor
+                                    font.family: root.settings.popupFont.family
+                                    font.pixelSize: ControlBus.fs(11)
+                                    wrapMode: TextArea.Wrap
+                                    background: Rectangle {
+                                        radius: 8
+                                        color: root.settings.controlColor
+                                        border.width: 1
+                                        border.color: root.settings.controlBorderColor
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Repeater {
+                                        model: [
+                                            { value: "event", label: qsTr("Event") },
+                                            { value: "festival", label: qsTr("Festival") },
+                                            { value: "birthday", label: qsTr("Birthday") }
+                                        ]
+                                        delegate: CalendarButton {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            text: modelData.label
+                                            checked: root.eventCategory === modelData.value
+                                            onClicked: root.eventCategory = modelData.value
+                                        }
+                                    }
+                                }
+                                CalendarButton {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Save event")
+                                    checked: true
+                                    onClicked: {
+                                        if (!eventTitleField.text.trim())
+                                            return
+                                        root.addSelectedDayEvent(eventTitleField.text, eventDescriptionField.text, root.eventCategory)
+                                        eventTitleField.text = ""
+                                        eventDescriptionField.text = ""
+                                    }
+                                }
+                            }
+
+                            Repeater {
+                                model: root.selectedDayEvents
+                                delegate: CalendarRow {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    title: modelData.title || qsTr("Untitled event")
+                                    detail: modelData.description || (modelData.source === "holiday" ? qsTr("Public holiday")
+                                        : modelData.category === "festival" ? qsTr("Festival")
+                                        : modelData.category === "birthday" ? qsTr("Birthday") : qsTr("Personal event"))
+                                    marker: modelData.source === "holiday" ? root.theme.colors.success : root.settings.accentColor
+                                    removable: modelData.source === "custom"
+                                    onRemoved: root.removePersonalEvent(modelData.id)
+                                }
+                            }
+
+                            SbEmptyState {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 16
+                                visible: root.selectedDayEvents.length === 0 && !root.eventFormOpen
+                                glyph: "event_available"
+                                title: qsTr("Nothing scheduled")
+                                color: root.settings.popupSecondaryTextColor
+                            }
+                        }
+                    }
+
+                    // UPCOMING AND HOLIDAYS share one list
+                    ListView {
+                        id: eventList
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        visible: tabs.page === "upcoming" || tabs.page === "holidays"
+                        clip: true
+                        spacing: 4
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: tabs.page === "holidays" ? root.monthHolidayRows : root.upcomingEventRows
+
+                        delegate: CalendarRow {
+                            required property var modelData
+                            width: eventList.width
+                            title: modelData.title
+                            detail: String(modelData.relText || "").length > 0 ? modelData.relText
+                                : Qt.locale().toString(new Date(Number(modelData.date.slice(0, 4)),
+                                    Number(modelData.date.slice(5, 7)) - 1, Number(modelData.date.slice(8, 10))), "d MMM")
+                            marker: modelData.source === "holiday" ? root.theme.colors.success : root.settings.accentColor
+                            onClicked: {
+                                root.selectUpcomingEvent(modelData)
+                                root.calendarPage = "day"
+                            }
+                        }
+                    }
+
+                    SbEmptyState {
+                        anchors.centerIn: parent
+                        width: parent.width - 24
+                        visible: eventList.visible && eventList.count === 0
+                        glyph: "event_busy"
+                        title: root.calendarHolidayStatus.length > 0 ? root.calendarHolidayStatus
+                            : tabs.page === "holidays" ? qsTr("No holidays this month") : qsTr("No upcoming events")
+                        color: root.settings.popupSecondaryTextColor
+                    }
+
+                    // WORLD CLOCKS
+                    ListView {
+                        id: clockList
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        visible: tabs.page === "clocks"
+                        clip: true
+                        spacing: 4
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: root.worldClockRows
+
+                        delegate: CalendarRow {
+                            required property var modelData
+                            width: clockList.width
+                            title: modelData.label
+                            detail: modelData.metaText
+                            value: modelData.timeText
+                        }
+                    }
+                }
+
+                // A failed or loading holiday fetch is never silent
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.calendarSyncBanner.length > 0
                     spacing: 8
 
                     Text {
                         Layout.fillWidth: true
-                        text: worldRow.modelData.label
-                        elide: Text.ElideRight
-                        color: root.settings.popupSecondaryTextColor
-                        font: root.settings.popupFont
-                    }
-
-                    Text {
-                        text: worldRow.modelData.metaText
-                        color: root.settings.popupTertiaryTextColor
-                        font: root.settings.popupFont
-                    }
-
-                    Text {
-                        text: worldRow.modelData.timeText
-                        color: root.settings.popupTextColor
+                        text: root.calendarSyncBanner
+                        color: root.calendarSyncFailed ? root.theme.colors.warning : root.settings.popupTertiaryTextColor
                         font.family: root.settings.popupFont.family
-                        font.pixelSize: root.settings.popupFont.pixelSize
-                        font.weight: Font.DemiBold
+                        font.pixelSize: ControlBus.fs(10)
+                        wrapMode: Text.WordWrap
                     }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                visible: ControlBus.calendarShowUpcomingEvents && root.upcomingEventRows.length > 0
-                color: root.theme.colors.divider
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 5
-                visible: ControlBus.calendarShowUpcomingEvents
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    radius: 8
-                    color: upcomingToggleMouse.containsMouse ? root.theme.colors.control : "transparent"
-                    border.width: root.upcomingListOpen ? 1 : 0
-                    border.color: Qt.alpha(root.settings.accentColor, 0.24)
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 8
-                        Label {
-                            text: qsTr("UPCOMING")
-                            color: root.settings.popupTertiaryTextColor
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 10
-                            font.weight: Font.DemiBold
-                        }
-                        Rectangle {
-                            Layout.preferredWidth: Math.max(22, upcomingCount.implicitWidth + 12)
-                            Layout.preferredHeight: 19
-                            radius: 6
-                            color: Qt.alpha(root.settings.accentColor, 0.14)
-                            Label {
-                                id: upcomingCount
-                                anchors.centerIn: parent
-                                text: String(root.upcomingEventRows.length)
-                                color: root.settings.accentColor
-                                font.family: root.settings.popupFont.family
-                                font.pixelSize: 10
-                            }
-                        }
-                        Item { Layout.fillWidth: true }
-
-                        Label {
-                            text: root.upcomingListOpen ? "expand_less" : "expand_more"
-                            color: root.settings.popupTertiaryTextColor
-                            font.family: root.settings.iconFont.family
-                            font.pixelSize: 16
-                        }
-                    }
-                    MouseArea {
-                        id: upcomingToggleMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.upcomingListOpen = !root.upcomingListOpen
-                    }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.upcomingListHeight
-                    Layout.minimumHeight: root.upcomingListHeight
-                    Layout.maximumHeight: root.upcomingListHeight
-                    clip: true
-                    visible: root.upcomingListOpen || root.upcomingListHeight > 0
-                    opacity: root.upcomingListOpen ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                    ScrollView {
-                        id: upcomingScroll
-                        anchors.fill: parent
-                        clip: true
-                        contentWidth: availableWidth
-                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-                        ColumnLayout {
-                            width: upcomingScroll.availableWidth
-                            spacing: 2
-                            Label {
-                                Layout.fillWidth: true
-                                visible: root.upcomingEventRows.length === 0
-                                text: root.holidayFeedLoading
-                                    ? qsTr("Loading public holidays…")
-                                    : (ControlBus.calendarEvents.length === 0
-                                        ? (root.calendarHolidayStatus.length > 0 ? root.calendarHolidayStatus : qsTr("No upcoming events. Add a personal event to get started."))
-                                        : qsTr("No upcoming events"))
-                                color: root.settings.popupTertiaryTextColor
-                                font.family: root.settings.popupFont.family
-                                font.pixelSize: 11
-                                padding: 8
-                            }
-                            Repeater {
-                                model: root.upcomingEventRows
-                                delegate: Rectangle {
-                                    id: upcomingRow
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 30
-                                    radius: 8
-                                    color: upcomingRowMouse.containsMouse ? root.theme.colors.control : "transparent"
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 7
-                                        anchors.rightMargin: 7
-                                        spacing: 9
-                                        Label {
-                                            text: String(upcomingRow.modelData.relText || "").length > 0
-                                                ? upcomingRow.modelData.relText
-                                                : Qt.locale().toString(new Date(Number(upcomingRow.modelData.date.slice(0, 4)), Number(upcomingRow.modelData.date.slice(5, 7)) - 1, Number(upcomingRow.modelData.date.slice(8, 10))), "d MMM")
-                                            color: root.settings.accentColor
-                                            font.family: root.settings.popupFont.family
-                                            font.pixelSize: 10
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: upcomingRow.modelData.title
-                                            textFormat: Text.PlainText
-                                            color: root.settings.popupTextColor
-                                            font.family: root.settings.popupFont.family
-                                            font.pixelSize: 11
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                    MouseArea {
-                                        id: upcomingRowMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectUpcomingEvent(upcomingRow.modelData)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: root.theme.colors.divider
-                opacity: 0.8
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                visible: ControlBus.calendarShowPublicHolidays
-
-                Rectangle {
-                    id: holidayListToggle
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    radius: 8
-                    color: holidayListToggleMouse.containsMouse
-                        ? root.theme.colors.control
-                        : "transparent"
-                    border.width: root.holidayListOpen ? 1 : 0
-                    border.color: Qt.alpha(root.settings.accentColor, 0.24)
-                    Behavior on color { ColorAnimation { duration: 130 } }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 8
-                        spacing: 7
-
-                        Label {
-                            text: qsTr("HOLIDAYS")
-                            color: root.settings.popupTertiaryTextColor
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 10
-                            font.weight: Font.DemiBold
-                        }
-
-                        Rectangle {
-                            Layout.preferredWidth: Math.max(22, holidayCountLabel.implicitWidth + 12)
-                            Layout.preferredHeight: 19
-                            radius: 6
-                            color: Qt.alpha(root.settings.accentColor, 0.14)
-                            border.width: 1
-                            border.color: Qt.alpha(root.settings.accentColor, 0.22)
-                            Label {
-                                id: holidayCountLabel
-                                anchors.centerIn: parent
-                                text: String(root.monthHolidayRows.length)
-                                color: root.settings.accentColor
-                                font.family: root.settings.popupFont.family
-                                font.pixelSize: 10
-                                font.weight: Font.DemiBold
-                            }
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Label {
-                            text: root.holidayListOpen ? "expand_less" : "expand_more"
-                            color: holidayListToggleMouse.containsMouse
-                                ? root.settings.accentColor
-                                : root.settings.popupTertiaryTextColor
-                            font.family: root.settings.iconFont.family
-                            font.pixelSize: 16
-                            Behavior on color { ColorAnimation { duration: 130 } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: holidayListToggleMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.holidayListOpen = !root.holidayListOpen
-                    }
-                }
-
-                Item {
-                    id: holidayListViewport
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.holidayListHeight
-                    Layout.minimumHeight: root.holidayListHeight
-                    Layout.maximumHeight: root.holidayListHeight
-                    clip: true
-                    visible: root.holidayListOpen || root.holidayListHeight > 0
-                    opacity: root.holidayListOpen ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-
-                    ScrollView {
-                        id: holidayListScroll
-                        anchors.fill: parent
-                        clip: true
-                        contentWidth: availableWidth
-                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
-
-                        ColumnLayout {
-                            width: holidayListScroll.availableWidth
-                            spacing: 2
-
-                            Label {
-                                Layout.fillWidth: true
-                                visible: root.monthHolidayRows.length === 0
-                                text: root.calendarHolidayStatus.length > 0
-                                    ? root.calendarHolidayStatus
-                                    : qsTr("No holidays this month")
-                                color: root.settings.popupTertiaryTextColor
-                                font.family: root.settings.popupFont.family
-                                font.pixelSize: 11
-                                wrapMode: Text.WordWrap
-                                padding: 8
-                            }
-
-                            Repeater {
-                                model: root.monthHolidayRows
-                                delegate: Rectangle {
-                                    id: holidayItem
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 32
-                                    radius: 7
-                                    color: holidayItemMouse.containsMouse ? root.theme.colors.control : "transparent"
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 7
-                                        anchors.rightMargin: 7
-                                        spacing: 8
-
-                                        Label {
-                                            text: Qt.locale().toString(new Date(
-                                                Number(holidayItem.modelData.date.slice(0, 4)),
-                                                Number(holidayItem.modelData.date.slice(5, 7)) - 1,
-                                                Number(holidayItem.modelData.date.slice(8, 10))
-                                            ), "d MMM")
-                                            color: root.settings.accentColor
-                                            font.family: root.settings.popupFont.family
-                                            font.pixelSize: 10
-                                            font.weight: Font.DemiBold
-                                        }
-
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: holidayItem.modelData.title
-                                            color: root.settings.popupTextColor
-                                            font.family: root.settings.popupFont.family
-                                            font.pixelSize: 11
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Label {
-                                            visible: holidayItem.modelData.category === "festival"
-                                            text: "celebration"
-                                            color: root.settings.popupTertiaryTextColor
-                                            font.family: root.settings.iconFont.family
-                                            font.pixelSize: 13
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: holidayItemMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectUpcomingEvent(holidayItem.modelData)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Sync status — a failed or in-flight fetch is never silent,
-            // and a failure always carries a way forward
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                visible: root.calendarSyncBanner.length > 0
-
-                Label {
-                    text: ControlBus.isOnline ? "sync_problem" : "cloud_off"
-                    color: root.calendarSyncFailed ? root.theme.colors.warning : root.settings.accentColor
-                    font.family: root.settings.iconFont.family
-                    font.pixelSize: 14
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.calendarSyncBanner
-                    color: root.calendarSyncFailed ? root.settings.popupSecondaryTextColor : root.settings.popupTertiaryTextColor
-                    font.family: root.settings.popupFont.family
-                    font.pixelSize: 10
-                    wrapMode: Text.WordWrap
-                }
-
-                Rectangle {
-                    visible: root.calendarSyncFailed
-                    Layout.preferredWidth: Math.round(retryLbl.implicitWidth + 20)
-                    Layout.preferredHeight: 22
-                    radius: 11
-                    color: retryMouse.containsMouse ? Qt.alpha(root.settings.accentColor, 0.22) : Qt.alpha(root.settings.accentColor, 0.14)
-                    border.width: 1
-                    border.color: Qt.alpha(root.settings.accentColor, 0.32)
-
-                    Behavior on color { ColorAnimation { duration: 150 } }
-
-                    Label {
-                        id: retryLbl
-                        anchors.centerIn: parent
+                    CalendarButton {
+                        visible: root.calendarSyncFailed
                         text: qsTr("Retry")
-                        color: root.settings.accentColor
-                        font.family: root.settings.popupFont.family
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
-                    }
-
-                    MouseArea {
-                        id: retryMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: root.retryCalendarSources()
                     }
                 }
             }
-            } // calendarMain
-
-            Rectangle {
-                visible: root.eventPaneWidth > 1
-                Layout.preferredWidth: visible ? 1 : 0
-                Layout.fillHeight: true
-                color: root.theme.colors.divider
-                opacity: root.eventPaneOpen ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            }
-
-            ScrollView {
-                id: eventDetailsScroll
-                visible: root.eventPaneWidth > 1
-                implicitWidth: root.eventPaneWidth
-                Layout.preferredWidth: root.eventPaneWidth
-                Layout.minimumWidth: 0
-                Layout.maximumWidth: 280
-                Layout.preferredHeight: calendarMain.implicitHeight
-                Layout.minimumHeight: calendarMain.implicitHeight
-                Layout.maximumHeight: calendarMain.implicitHeight
-                clip: true
-                contentWidth: availableWidth
-                ScrollBar.vertical.policy: ScrollBar.AsNeeded
-                opacity: root.eventPaneOpen ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
-
-                ColumnLayout {
-                    id: eventDetailsPane
-                    width: eventDetailsScroll.availableWidth
-                    spacing: 9
-
-                Label {
-                    Layout.fillWidth: true
-                    text: Qt.locale().toString(new Date(root.selectedYear, root.selectedMonth, root.selectedDay), "dddd, d MMMM")
-                    color: root.settings.popupTextColor
-                    font.family: root.settings.popupFont.family
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Label {
-                    text: qsTr("EVENTS")
-                    color: root.settings.popupTertiaryTextColor
-                    font.family: root.settings.popupFont.family
-                    font.pixelSize: 10
-                    font.weight: Font.DemiBold
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    visible: root.selectedDayEvents.length > 0
-                    Repeater {
-                        model: root.selectedDayEvents
-                        delegate: Rectangle {
-                            id: eventCard
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: eventCardTextCol.implicitHeight + 18
-                            radius: 10
-                            color: root.theme.colors.card
-                            border.width: 1
-                            border.color: root.theme.colors.cardBorder
-
-                            ColumnLayout {
-                                id: eventCardTextCol
-                                anchors.fill: parent
-                                anchors.margins: 9
-                                spacing: 4
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: eventCard.modelData.title || qsTr("Untitled event")
-                                        color: root.settings.popupTextColor
-                                        font.family: root.settings.popupFont.family
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    Label {
-                                        visible: eventCard.modelData.source === "custom"
-                                        text: "close"
-                                        color: root.settings.popupTertiaryTextColor
-                                        font.family: root.settings.iconFont.family
-                                        font.pixelSize: 15
-                                        TapHandler {
-                                            onTapped: root.removePersonalEvent(eventCard.modelData.id)
-                                        }
-                                    }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    visible: String(eventCard.modelData.description || "").length > 0
-                                    text: eventCard.modelData.description || ""
-                                    color: root.settings.popupSecondaryTextColor
-                                    font.family: root.settings.popupFont.family
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    text: eventCard.modelData.source === "holiday" ? qsTr("PUBLIC HOLIDAY")
-                                        : eventCard.modelData.category === "festival" ? qsTr("PERSONAL FESTIVAL")
-                                        : eventCard.modelData.category === "birthday" ? qsTr("BIRTHDAY") : qsTr("PERSONAL EVENT")
-                                    color: eventCard.modelData.source === "holiday" ? root.theme.colors.success : root.settings.accentColor
-                                    font.family: root.settings.popupFont.family
-                                    font.pixelSize: 9
-                                    font.weight: Font.DemiBold
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: root.selectedDayEvents.length === 0
-                    text: qsTr("Nothing scheduled for this day. Add a personal event.")
-                    color: root.settings.popupSecondaryTextColor
-                    font.family: root.settings.popupFont.family
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: root.calendarHolidayStatus.length > 0
-                    text: root.calendarHolidayStatus
-                    color: root.settings.popupTertiaryTextColor
-                    font.family: root.settings.popupFont.family
-                    font.pixelSize: 10
-                    wrapMode: Text.WordWrap
-                }
-
-                Rectangle { Layout.fillWidth: true; height: 1; color: root.theme.colors.divider }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 34
-                    radius: 9
-                    color: root.settings.accentColor
-                    opacity: addEventMouse.containsMouse ? 0.94 : 1
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                    RowLayout {
-                        anchors.centerIn: parent
-                        spacing: 7
-                        Label {
-                            text: "add"
-                            font.family: root.settings.iconFont.family
-                            font.pixelSize: 16
-                            color: root.settings.todayTextColor
-                        }
-                        Label {
-                            text: root.eventFormOpen ? qsTr("Close event form") : qsTr("Add an event")
-                            color: root.settings.todayTextColor
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                    }
-                    MouseArea {
-                        id: addEventMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.eventFormOpen = !root.eventFormOpen
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    visible: root.eventFormOpen
-                    spacing: 7
-                    TextField {
-                        id: eventTitleField
-                        Layout.fillWidth: true
-                        implicitHeight: 34
-                        placeholderText: qsTr("Event title")
-                        color: root.settings.popupTextColor
-                        font.family: root.settings.popupFont.family
-                        font.pixelSize: 12
-                        background: Rectangle {
-                            radius: 8
-                            color: root.settings.controlColor
-                            border.width: 1
-                            border.color: root.settings.controlBorderColor
-                        }
-                    }
-                    TextArea {
-                        id: eventDescriptionField
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 66
-                        placeholderText: qsTr("Details (optional)")
-                        color: root.settings.popupTextColor
-                        font.family: root.settings.popupFont.family
-                        font.pixelSize: 11
-                        wrapMode: TextArea.Wrap
-                        background: Rectangle {
-                            radius: 8
-                            color: root.settings.controlColor
-                            border.width: 1
-                            border.color: root.settings.controlBorderColor
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 5
-                        Repeater {
-                            model: [
-                                { value: "event", label: qsTr("Event") },
-                                { value: "festival", label: qsTr("Festival") },
-                                { value: "birthday", label: qsTr("Birthday") }
-                            ]
-                            delegate: Rectangle {
-                                id: eventCategoryChip
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 28
-                                radius: 8
-                                color: root.eventCategory === modelData.value ? Qt.alpha(root.settings.accentColor, 0.18) : root.settings.controlColor
-                                border.width: 1
-                                border.color: root.eventCategory === modelData.value ? root.settings.accentColor : root.settings.controlBorderColor
-                                Label {
-                                    anchors.centerIn: parent
-                                    text: eventCategoryChip.modelData.label
-                                    color: root.eventCategory === eventCategoryChip.modelData.value ? root.settings.accentColor : root.settings.popupSecondaryTextColor
-                                    font.family: root.settings.popupFont.family
-                                    font.pixelSize: 10
-                                    font.weight: root.eventCategory === eventCategoryChip.modelData.value ? Font.DemiBold : Font.Normal
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.eventCategory = eventCategoryChip.modelData.value
-                                }
-                            }
-                        }
-                    }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 32
-                        radius: 8
-                        color: root.settings.controlColor
-                        border.width: 1
-                        border.color: root.settings.controlBorderColor
-                        Label {
-                            anchors.centerIn: parent
-                            text: qsTr("Save event")
-                            color: root.settings.popupTextColor
-                            font.family: root.settings.popupFont.family
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (!eventTitleField.text.trim())
-                                    return
-                                root.addSelectedDayEvent(eventTitleField.text, eventDescriptionField.text, root.eventCategory)
-                                eventTitleField.text = ""
-                                eventDescriptionField.text = ""
-                            }
-                        }
-                    }
-                } // eventDetailsPane
-            } // eventDetailsScroll
         }
     }
-}
 
 }

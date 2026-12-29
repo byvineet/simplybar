@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
@@ -40,7 +39,6 @@ Item {
         property string bluetooth
         property string dnd
         property string nightLight
-        property string darkMode
         property string microphone
         property string microphoneOff
         property string brightness
@@ -70,9 +68,7 @@ Item {
         property string flag
         property string trash
         property string mute
-        property string chevronUp
         property string chevronDown
-        property string browse
         property string up
         property string down
         property string plus
@@ -114,10 +110,11 @@ Item {
         // Tight, consistent inset around the compact panel.
         property int sidebarPadding: 8
         // A compact empty state; real notifications grow the list as needed.
-        property int notificationsMinHeight: 56
 
         // Countdown timer — the offered chips, in minutes
         property var timerPresets: [5, 10, 15, 25, 45, 60]
+        // Offered while a countdown is under way, in minutes
+        property var timerExtensions: [1, 5, 10, 30]
         // Pomodoro defaults (read by PomodoroTimer singleton)
         property int focusMinutes: 25
         property int shortBreakMinutes: 5
@@ -128,7 +125,7 @@ Item {
         // edge, so nothing ever feels cut off by it
         property int scrollBottomMargin: 8
         // Keep the notification list compact; the main stack owns scrolling.
-        property int notificationsMaxHeight: 168
+        property int notificationsMaxHeight: 220
 
         readonly property Icons icons: Icons {
             settings: "settings"
@@ -144,7 +141,6 @@ Item {
             bluetooth: "bluetooth"
             dnd: "do_not_disturb_on"
             nightLight: "nightlight"
-            darkMode: "dark_mode"
             microphone: "mic"
             microphoneOff: "mic_off"
             brightness: "brightness_6"
@@ -180,9 +176,7 @@ Item {
             flag: "flag"
             trash: "delete"
             mute: "do_not_disturb_on"
-            chevronUp: "keyboard_arrow_up"
             chevronDown: "keyboard_arrow_down"
-            browse: "folder_open"
             up: "arrow_upward"
             down: "arrow_downward"
             plus: "add"
@@ -225,9 +219,9 @@ Item {
         property color accentColor: theme.colors.accent
         property color onAccentColor: theme.colors.textOnAccent
 
-        property int tileRadius: 15
-        property int cardRadius: 18
-        property int pillRadius: 11
+        property int tileRadius: 18
+        property int cardRadius: 20
+        property int pillRadius: 14
 
         // Quiet, high-contrast surfaces. Wallpaper accent is reserved for active states.
         property color mainCardColor: theme.colors.card
@@ -343,12 +337,13 @@ Item {
         property string glyph
         property bool on: false
         property string tip: ""
+        property string tipDetail: ""
 
         signal toggled
 
         implicitWidth: 54
-        implicitHeight: 44
-        radius: 22
+        implicitHeight: 50
+        radius: tog.on ? 16 : height / 2
         color: tog.on
             ? center.settings.accentColor
             : togArea.containsMouse
@@ -356,23 +351,25 @@ Item {
                 : center.settings.mainRaisedColor
         border.width: 1
         border.color: tog.on ? Qt.alpha(center.settings.accentColor, 0.72) : center.settings.mainBorderColor
-        scale: togArea.pressed ? 0.94 : 1
+        scale: togArea.pressed ? 0.92 : togArea.containsMouse ? 1.04 : 1
+
+        Behavior on radius { NumberAnimation { duration: ControlBus.ms(260); easing.type: Easing.OutCubic } }
 
         Accessible.role: Accessible.CheckBox
         Accessible.name: tog.tip
         Accessible.checked: tog.on
         Accessible.onPressAction: tog.toggled()
 
-        Behavior on color { ColorAnimation { duration: 80 } }
-        Behavior on border.color { ColorAnimation { duration: 80 } }
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(200) } }
+        Behavior on border.color { ColorAnimation { duration: ControlBus.ms(200) } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.ms(240); easing.type: Easing.OutBack } }
 
         Glyph {
             anchors.centerIn: parent
             text: tog.glyph
             color: tog.on ? center.settings.onAccentColor : center.settings.popupSecondaryTextColor
-            font.pixelSize: 19
-            Behavior on color { ColorAnimation { duration: 180 } }
+            font.pixelSize: 20
+            Behavior on color { ColorAnimation { duration: ControlBus.ms(180) } }
         }
 
         MouseArea {
@@ -382,6 +379,13 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: tog.toggled()
         }
+
+        SbToolTip {
+            theme: center.theme
+            title: tog.tip
+            detail: tog.tipDetail
+            visible: togArea.containsMouse && !togArea.pressed && !ControlBus.arrangeMode
+        }
     }
 
     component SectionCard: Rectangle {
@@ -389,57 +393,32 @@ Item {
 
         default property alias content: sectionColumn.data
         property string title: ""
+        property int inset: 14
 
         Layout.fillWidth: true
         Layout.leftMargin: 12
         Layout.rightMargin: 12
         radius: center.settings.cardRadius
-        color: "transparent"
-        border.width: 0
-        border.color: "transparent"
-        implicitHeight: sectionColumn.implicitHeight + (sectionCard.title !== "" ? 58 : 12)
+        color: center.settings.popupCardColor
+        border.width: 1
+        border.color: center.settings.popupCardBorderColor
+        implicitHeight: sectionColumn.implicitHeight + (sectionCard.title !== "" ? 56 : sectionCard.inset * 2)
 
-        Rectangle {
+        Text {
+            visible: sectionCard.title !== ""
             x: 16
-            y: 17
-            width: 6
-            height: 6
-            radius: 3
-            visible: sectionCard.title !== ""
-            color: center.settings.accentColor
-        }
-
-        RowLayout {
-            id: sectionHeaderRow
-            visible: sectionCard.title !== ""
-            x: 28
-            y: 11
-            width: sectionCard.width - 44
-            spacing: 8
-
-            Text {
-                text: sectionCard.title
-                textFormat: Text.PlainText
-                color: center.settings.popupSecondaryTextColor
-                font.family: center.settings.popupFont.family
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.3
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-                height: 1
-                color: center.settings.popupDividerColor
-            }
+            y: 14
+            text: sectionCard.title
+            textFormat: Text.PlainText
+            color: center.settings.popupTextColor
+            font: center.settings.popupCardTitleFont
         }
 
         ColumnLayout {
             id: sectionColumn
-            x: 10
-            y: sectionCard.title !== "" ? 47 : 6
-            width: sectionCard.width - 20
+            x: sectionCard.inset
+            y: sectionCard.title !== "" ? 42 : sectionCard.inset
+            width: sectionCard.width - 2 * sectionCard.inset
             spacing: 12
         }
     }
@@ -456,7 +435,7 @@ Item {
 
         implicitWidth: chipLabel.implicitWidth + 22
         implicitHeight: 30
-        radius: 11
+        radius: height / 2
         color: chip.on
             ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.20 : 0.12)
             : center.settings.mainRaisedColor
@@ -464,9 +443,9 @@ Item {
         border.color: chip.on ? Qt.alpha(center.settings.accentColor, 0.32) : center.settings.mainBorderColor
         scale: chipArea.pressed ? 0.96 : 1
 
-        Behavior on color { ColorAnimation { duration: 80 } }
-        Behavior on border.color { ColorAnimation { duration: 80 } }
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(80) } }
+        Behavior on border.color { ColorAnimation { duration: ControlBus.ms(80) } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic } }
 
         Text {
             id: chipLabel
@@ -475,9 +454,9 @@ Item {
             textFormat: Text.PlainText
             color: chip.on ? center.settings.accentColor : center.settings.popupSecondaryTextColor
             font.family: center.settings.popupFont.family
-            font.pixelSize: 11
+            font.pixelSize: ControlBus.fs(11)
             font.weight: chip.on ? Font.DemiBold : Font.Medium
-            Behavior on color { ColorAnimation { duration: 160 } }
+            Behavior on color { ColorAnimation { duration: ControlBus.ms(160) } }
         }
 
         MouseArea {
@@ -500,7 +479,7 @@ Item {
 
         implicitWidth: Math.max(76, powerActionLabel.implicitWidth + 24)
         implicitHeight: 32
-        radius: 9
+        radius: height / 2
         color: primary
             ? (powerActionMouse.pressed
                 ? Qt.darker(center.settings.accentColor, 1.10)
@@ -519,8 +498,8 @@ Item {
         Accessible.name: powerActionButton.text
         Accessible.onPressAction: powerActionButton.clicked()
 
-        Behavior on color { ColorAnimation { duration: 140 } }
-        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(140) } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.ms(100); easing.type: Easing.OutCubic } }
 
         Text {
             id: powerActionLabel
@@ -531,7 +510,7 @@ Item {
                 ? center.settings.onAccentColor
                 : center.settings.popupTextColor
             font.family: center.settings.popupFont.family
-            font.pixelSize: 12
+            font.pixelSize: ControlBus.fs(12)
             font.weight: Font.DemiBold
         }
 
@@ -547,82 +526,71 @@ Item {
         }
     }
 
+    // Bento radio tile: the icon chip carries the on state
     component ConnectivityRow: Rectangle {
         id: connRow
 
         property string glyph
         property string title
         property string subtitle
-        property string actionLabel
         property bool on: false
         property bool canQuickToggle: true
 
         signal opened
         signal quickToggled
+        signal menuRequested
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 62
-        radius: 20
-        color: connRow.on
-            ? (connArea.pressed ? Qt.darker(center.settings.accentColor, 1.12) : center.settings.accentColor)
-            : (connArea.pressed
-                ? center.settings.popupPressedColor
-                : connArea.containsMouse
-                    ? center.settings.mainRaisedColor
-                    : center.settings.mainCardColor)
+        radius: center.settings.cardRadius
+        color: connArea.pressed ? center.settings.popupPressedColor
+            : connArea.containsMouse ? center.settings.mainRaisedColor
+            : center.settings.mainCardColor
         border.width: 1
-        border.color: connRow.on ? Qt.alpha(center.settings.accentColor, 0.85) : center.settings.mainBorderColor
+        border.color: center.settings.mainBorderColor
         scale: connArea.pressed ? 0.985 : 1
 
         Accessible.role: Accessible.Button
         Accessible.name: `${title}, ${on ? qsTr("On") : qsTr("Off")}, ${subtitle}`
         Accessible.onPressAction: connRow.opened()
 
-        Behavior on color { ColorAnimation { duration: 160 } }
-        Behavior on border.color { ColorAnimation { duration: 160 } }
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(160) } }
+        Behavior on scale { NumberAnimation { duration: ControlBus.ms(110); easing.type: Easing.OutCubic } }
 
         MouseArea {
             id: connArea
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: connRow.opened()
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => mouse.button === Qt.RightButton ? connRow.menuRequested() : connRow.opened()
         }
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 9
+            anchors.leftMargin: 13
+            anchors.rightMargin: 10
+            spacing: 12
 
             Rectangle {
-                id: connBadge
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
-                radius: 18
-                color: connRow.on
-                    ? Qt.alpha(center.settings.onAccentColor, 0.18)
-                    : center.settings.mainRaisedColor
-                border.width: connRow.on ? 0 : 1
-                border.color: connRow.on ? "transparent" : center.settings.mainBorderColor
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                radius: 14
+                color: connRow.on ? center.settings.accentColor : center.settings.mainRaisedColor
+
+                Behavior on color { ColorAnimation { duration: ControlBus.ms(160) } }
 
                 Glyph {
                     anchors.centerIn: parent
                     text: connRow.glyph
                     color: connRow.on ? center.settings.onAccentColor : center.settings.mainMutedColor
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                 }
 
                 MouseArea {
-                    id: badgeArea
                     anchors.fill: parent
                     enabled: connRow.canQuickToggle
-                    hoverEnabled: connRow.canQuickToggle
                     cursorShape: connRow.canQuickToggle ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: mouse => {
-                        mouse.accepted = true
-                        connRow.quickToggled()
-                    }
+                    onClicked: connRow.quickToggled()
                 }
             }
 
@@ -630,20 +598,15 @@ Item {
                 Layout.fillWidth: true
                 spacing: 2
 
-                RowLayout {
+                Text {
                     Layout.fillWidth: true
-                    spacing: 5
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: connRow.title
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: connRow.on ? center.settings.onAccentColor : center.settings.popupTextColor
-                        font.family: center.settings.popupFont.family
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
+                    text: connRow.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: center.settings.popupTextColor
+                    font.family: center.settings.popupFont.family
+                    font.pixelSize: ControlBus.fs(13)
+                    font.weight: Font.DemiBold
                 }
 
                 Text {
@@ -651,47 +614,9 @@ Item {
                     text: connRow.subtitle
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: connRow.on ? Qt.alpha(center.settings.onAccentColor, 0.82) : center.settings.popupSecondaryTextColor
+                    color: center.settings.popupSecondaryTextColor
                     font.family: center.settings.popupFont.family
-                    font.pixelSize: 11
-                }
-            }
-        }
-    }
-
-    component PillSwitch: Switch {
-        id: sw
-
-        implicitWidth: 38
-        implicitHeight: 22
-        padding: 0
-
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-
-        indicator: Rectangle {
-            implicitWidth: 38
-            implicitHeight: 22
-            radius: 11
-            color: sw.checked
-                ? center.settings.accentColor
-                : Qt.alpha(center.settings.popupTextColor, center.theme.dark ? 0.14 : 0.12)
-            border.width: 1
-            border.color: sw.checked ? center.settings.accentColor : center.settings.controlBorderColor
-
-            Behavior on color {
-                ColorAnimation { duration: 150 }
-            }
-
-            Rectangle {
-                x: sw.checked ? parent.width - width - 3 : 3
-                anchors.verticalCenter: parent.verticalCenter
-                width: 16
-                height: 16
-                radius: 8
-                color: sw.checked ? center.settings.onAccentColor : center.settings.popupTextColor
-
-                Behavior on x {
-                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                    font.pixelSize: ControlBus.fs(11)
                 }
             }
         }
@@ -707,263 +632,199 @@ Item {
         border.color: center.settings.popupCardBorderColor
     }
 
-    component LevelRow: RowLayout {
+    // Brightness or volume level, as a tall bar or a wide one
+    component LevelBar: Item {
         id: level
 
         property string glyph
         property string tip
-        property string label: ""
-        property string description: ""
         property int value: 0
         property bool active: true
         property bool dimmed: false
         property bool glyphButton: false
-        property bool selectable: false
-        property string selectorTip
+        property bool vertical: false
 
         signal moved(int value)
         signal glyphClicked
-        signal selectorClicked(Item button)
 
+        readonly property int clamped: Math.max(0, Math.min(100, value))
+        readonly property real corner: vertical ? 20 : 18
+        // Length of the fill along the bar, exactly proportional to the level
+        readonly property real fillLength: (vertical ? height : width) * clamped / 100
+
+        implicitWidth: vertical ? 64 : 200
+        implicitHeight: vertical ? center.radioHeight * 2 + 9 : center.compact ? 38 : 44
         Layout.fillWidth: true
-        spacing: 10
-        opacity: level.active ? 1 : 0.5
+        opacity: active ? 1 : 0.5
+
         Accessible.role: Accessible.Slider
-        Accessible.name: level.label !== "" ? level.label : level.tip
-        Accessible.description: level.description !== ""
-            ? `${level.description}, ${Math.round(Math.max(0, Math.min(100, level.value)))} percent`
-            : `${Math.round(Math.max(0, Math.min(100, level.value)))} percent`
-        Accessible.onIncreaseAction: {
-            if (level.active)
-                level.moved(Math.min(100, level.value + 1))
-        }
-        Accessible.onDecreaseAction: {
-            if (level.active)
-                level.moved(Math.max(0, level.value - 1))
-        }
+        Accessible.name: tip
+        Accessible.description: `${clamped} percent`
+        Accessible.onIncreaseAction: if (active) moved(Math.min(100, clamped + 1))
+        Accessible.onDecreaseAction: if (active) moved(Math.max(0, clamped - 1))
 
         Rectangle {
-            Layout.preferredWidth: 38
-            Layout.preferredHeight: 38
-            Layout.alignment: Qt.AlignTop
-            radius: 19
-            color: level.glyphButton && !level.dimmed && level.active
-                ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.18 : 0.14)
-                : center.settings.mainRaisedColor
-            border.width: 1
-            border.color: level.glyphButton && !level.dimmed && level.active
-                ? Qt.alpha(center.settings.accentColor, 0.32)
-                : center.settings.mainBorderColor
-
-            IconButton {
-                anchors.fill: parent
-                visible: level.glyphButton
-                enabled: level.active
-                glyph: level.glyph
-                iconSize: 18
-                boxSize: 38
-                cornerRadius: 19
-                tip: level.tip
-                iconColor: level.dimmed ? center.settings.popupTertiaryTextColor : center.settings.accentColor
-                onClicked: level.glyphClicked()
-            }
-
-            Glyph {
-                anchors.centerIn: parent
-                visible: !level.glyphButton
-                text: level.glyph
-                color: level.dimmed ? center.settings.popupTertiaryTextColor : center.settings.accentColor
-                font.pixelSize: 18
-            }
+            anchors.fill: parent
+            radius: level.corner
+            color: center.settings.mainRaisedColor
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 4
+        // Icon over the empty part of the bar
+        Glyph {
+            x: level.vertical ? (level.width - width) / 2 : 24 - width / 2
+            y: level.vertical ? level.height - 30 - height / 2 : (level.height - height) / 2
+            text: level.glyph
+            font.pixelSize: 20
+            color: center.settings.popupTextColor
+        }
 
-            Item {
-                id: track
-                Layout.fillWidth: true
-                Layout.preferredHeight: 38
+        // A window onto a full-size shape: low levels stay distinct and the
+        // corners still follow the track
+        Item {
+            y: level.vertical ? level.height - height : 0
+            width: level.vertical ? level.width : level.fillLength
+            height: level.vertical ? level.fillLength : level.height
+            clip: true
 
-                Rectangle {
-                    id: trackBg
-                    anchors.fill: parent
-                    radius: 19
-                    color: center.settings.mainTrackColor
-                    border.width: 1
-                    border.color: center.settings.mainBorderColor
-                    clip: true
+            Behavior on width {
+                enabled: !levelArea.pressed && !level.vertical
+                NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic }
+            }
+            Behavior on height {
+                enabled: !levelArea.pressed && level.vertical
+                NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic }
+            }
 
-                    Rectangle {
-                        id: trackFill
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        readonly property real clamped: Math.max(0, Math.min(100, level.value)) / 100
-                        width: clamped <= 0 ? 0 : Math.min(parent.width, Math.max(parent.height * 0.55, parent.width * clamped))
-                        radius: 19
-                        color: level.dimmed ? center.settings.popupTertiaryTextColor : center.settings.accentColor
+            Rectangle {
+                y: level.vertical ? parent.height - height : 0
+                width: level.width
+                height: level.height
+                radius: level.corner
+                color: level.dimmed ? center.settings.popupTertiaryTextColor : center.settings.accentColor
 
-                        Behavior on width {
-                            enabled: !trackArea.dragging
-                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                        }
-
-                        // Subtle Android-style pill handle inside the right edge of the active fill
-                        Rectangle {
-                            anchors.right: parent.right
-                            anchors.rightMargin: 6
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: parent.width >= 20
-                            width: 4
-                            height: 16
-                            radius: 2
-                            color: Qt.alpha(center.settings.onAccentColor, 0.85)
-                        }
-                    }
-
-                    Text {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: `${Math.max(0, Math.min(100, level.value))}%`
-                        color: level.value >= 84 && !level.dimmed
-                            ? center.settings.onAccentColor
-                            : center.settings.popupSecondaryTextColor
-                        font.family: center.settings.popupFont.family
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                    }
-                }
-
-                MouseArea {
-                    id: trackArea
-                    property bool dragging: false
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    enabled: level.active
-                    onPressed: mouse => {
-                        dragging = true
-                        level.moved(Math.max(0, Math.min(100, Math.round(mouse.x / width * 100))))
-                    }
-                    onPositionChanged: mouse => {
-                        if (dragging)
-                            level.moved(Math.max(0, Math.min(100, Math.round(mouse.x / width * 100))))
-                    }
-                    onReleased: dragging = false
-                    onWheel: wheel => {
-                        wheel.accepted = true
-                        level.moved(Math.max(0, Math.min(100, level.value + (wheel.angleDelta.y > 0 ? 2 : -2))))
-                    }
+                // The same icon in the on-fill colour, cut at the fill edge
+                Glyph {
+                    x: level.vertical ? (level.width - width) / 2 : 24 - width / 2
+                    y: level.vertical ? level.height - 30 - height / 2 : (level.height - height) / 2
+                    text: level.glyph
+                    font.pixelSize: 20
+                    color: center.settings.onAccentColor
                 }
             }
 
             Rectangle {
-                id: descRow
-                visible: level.description !== "" || (level.selectable && center.settings.sourceSelector)
+                visible: !level.vertical && parent.width > 56
+                anchors.right: parent.right
+                anchors.rightMargin: 7
+                anchors.verticalCenter: parent.verticalCenter
+                width: 4
+                height: levelArea.pressed ? 26 : levelArea.containsMouse ? 22 : 18
+                radius: 2
+                color: Qt.alpha(center.settings.onAccentColor, 0.45)
+            }
+        }
+
+        SbRollingText {
+            x: level.vertical ? (level.width - width) / 2 : level.width - width - 14
+            y: level.vertical ? 13 : (level.height - height) / 2
+            text: `${level.clamped}%`
+            color: (level.vertical ? level.fillLength > level.height - 24 : level.clamped >= 86)
+                ? center.settings.onAccentColor : center.settings.popupSecondaryTextColor
+            font.family: center.settings.popupFont.family
+            font.pixelSize: ControlBus.fs(11)
+            font.weight: Font.DemiBold
+        }
+
+        MouseArea {
+            id: levelArea
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: Qt.PointingHandCursor
+            enabled: level.active
+
+            function push(mouse) {
+                const f = level.vertical ? 1 - mouse.y / height : mouse.x / width
+                level.moved(Math.max(0, Math.min(100, Math.round(f * 100))))
+            }
+            onPressed: mouse => push(mouse)
+            onPositionChanged: mouse => { if (pressed) push(mouse) }
+            onWheel: wheel => {
+                wheel.accepted = true
+                level.moved(Math.max(0, Math.min(100, level.clamped + (wheel.angleDelta.y > 0 ? 2 : -2))))
+            }
+        }
+
+        // Above the drag area, so the speaker icon can mute
+        Item {
+            x: level.vertical ? (level.width - width) / 2 : 6
+            y: level.vertical ? level.height - height - 12 : (level.height - height) / 2
+            width: 36
+            height: 36
+
+            MouseArea {
+                id: muteArea
+                anchors.fill: parent
+                enabled: level.glyphButton && level.active
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: level.glyphClicked()
+            }
+
+            SbToolTip {
+                theme: center.theme
+                title: level.tip
+                visible: muteArea.containsMouse
+            }
+        }
+    }
+
+    // A device name that opens its picker
+    component DeviceRow: Item {
+        id: device
+        property string glyph
+        property string name
+        property bool selectable: false
+        property bool expanded: false
+        signal picked(Item button)
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: center.compact ? 26 : 30
+        Accessible.role: Accessible.Button
+        Accessible.name: name
+        Accessible.onPressAction: if (selectable) device.picked(device)
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            spacing: 9
+
+            Glyph { text: device.glyph; color: center.settings.popupSecondaryTextColor; font.pixelSize: 16 }
+            Text {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 22
-                radius: 11
-                color: descArea.containsMouse && level.selectable && center.settings.sourceSelector && level.active
-                    ? center.settings.popupHoverColor
-                    : "transparent"
-
-                Behavior on color { ColorAnimation { duration: 130 } }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 6
-                    anchors.rightMargin: 6
-                    spacing: 5
-
-                    Glyph {
-                        text: level.glyph
-                        color: center.settings.popupTertiaryTextColor
-                        font.pixelSize: 12
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: level.description !== "" ? level.description : level.selectorTip
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: center.settings.popupSecondaryTextColor
-                        font.family: center.settings.popupFont.family
-                        font.pixelSize: 11
-                    }
-
-                    Glyph {
-                        visible: level.selectable && center.settings.sourceSelector
-                        text: center.settings.icons.chevronDown
-                        color: center.settings.popupSecondaryTextColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: descArea
-                    anchors.fill: parent
-                    enabled: level.selectable && center.settings.sourceSelector && level.active
-                    hoverEnabled: true
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: level.selectorClicked(descRow)
-                }
+                text: device.name
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: center.settings.popupSecondaryTextColor
+                font.family: center.settings.popupFont.family
+                font.pixelSize: ControlBus.fs(12)
+            }
+            Glyph {
+                visible: device.selectable
+                text: center.settings.icons.chevronDown
+                color: center.settings.popupSecondaryTextColor
+                font.pixelSize: 14
+                rotation: device.expanded ? 180 : 0
+                Behavior on rotation { NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic } }
             }
         }
-    }
 
-    component WidgetMenu: Menu {
-        popupType: Popup.Item
-        width: center.settings.menuWidth
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-        enter: Transition {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: center.settings.menuOpenDuration; easing.type: Easing.OutCubic }
+        MouseArea {
+            anchors.fill: parent
+            enabled: device.selectable
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: device.picked(device)
         }
-        topInset: 0
-        leftInset: 0
-        rightInset: 0
-        bottomInset: 0
-        font: center.settings.menuFont
-        palette.active.text: center.settings.menuTextColor
-        palette.inactive.text: center.settings.menuTextColor
-
-        background: Rectangle {
-            implicitWidth: center.settings.menuWidth
-            radius: center.settings.menuRadius
-            color: center.settings.menuColor
-            border.width: 1
-            border.color: center.settings.menuBorderColor
-        }
-    }
-
-    component SourceMenu: WidgetMenu {
-        id: sourceMenu
-
-        function fitWidth() {
-            let widest = center.settings.menuWidth
-            for (let index = 0; index < sourceMenu.count; ++index) {
-                const item = sourceMenu.itemAt(index) as SourceItem
-                if (item)
-                    widest = Math.max(widest, item.implicitWidth + sourceMenu.leftPadding + sourceMenu.rightPadding)
-            }
-            sourceMenu.width = widest
-        }
-
-        onAboutToShow: {
-            contentItem.Window.window?.raise()
-            for (let index = 0; index < sourceMenu.count; ++index) {
-                const item = sourceMenu.itemAt(index) as SourceItem
-                if (item)
-                    item.checked = item.current
-            }
-        }
-    }
-
-    component SourceItem: MenuItem {
-        property bool current: false
-        checkable: true
     }
 
     required property BarBase bar
@@ -983,7 +844,101 @@ Item {
     property string pendingPowerAction: ""
 
     property string brightnessScreen: ""
+
+    // Density and tile size, chosen in Settings
+    readonly property bool compact: ControlBus.prefs.ccDensity === "compact"
+    readonly property int radioHeight: compact ? 64 : 77
+    readonly property int tileHeight: ({ small: 42, large: 60 })[ControlBus.prefs.ccTileSize] ?? 50
+    readonly property int tileColumns: ({ small: 6, large: 4 })[ControlBus.prefs.ccTileSize] ?? 5
+
+    // Settings pages for switches Windows does not let an app flip directly
+    readonly property var tileLinks: ({ snip: "ms-screenclip:", record: "ms-screenclip:?type=recording",
+        cast: "ms-settings-connectabledevices:devicediscovery", airplane: "ms-settings:network-airplanemode",
+        hotspot: "ms-settings:network-mobilehotspot", batterySaver: "ms-settings:batterysaver" })
+    readonly property var extraTiles: ({
+        mute: ["volume_off", qsTr("Mute speakers")], keepAwake: ["coffee", qsTr("Keep awake")], lock: ["lock", qsTr("Lock PC")],
+        taskManager: ["monitoring", qsTr("Task Manager")], record: ["videocam", qsTr("Screen recording")], cast: ["cast", qsTr("Cast")],
+        airplane: ["flight", qsTr("Airplane mode settings")], hotspot: ["wifi_tethering", qsTr("Mobile hotspot settings")],
+        batterySaver: ["battery_saver", qsTr("Battery saver settings")] })
+
+    Process { id: lockPc; command: ["rundll32.exe", "user32.dll,LockWorkStation"] }
+    Process { id: taskManager; command: ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process taskmgr"] }
+    // Holds Windows awake until the named event is signalled or YASB exits
+    Process {
+        id: keepAwakeHolder
+        command: ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+            "$e=New-Object Threading.EventWaitHandle($false,'ManualReset','SimplyBarKeepAwake');[void]$e.Reset();" +
+            "$t=Add-Type -PassThru -Name Awake -Namespace SB -MemberDefinition '[DllImport(\"kernel32.dll\")]public static extern uint SetThreadExecutionState(uint f);';" +
+            "$up=(Get-CimInstance Win32_Process -Filter \"ProcessId=$PID\").ParentProcessId;" +
+            "[void]$t::SetThreadExecutionState([uint32]'0x80000003');" +
+            "while(-not $e.WaitOne(5000)){if(-not (Get-Process -Id $up -EA 0)){break}}"]
+        onFinished: ControlBus.keepAwake = false
+        onFailed: ControlBus.keepAwake = false
+    }
+    Process {
+        id: keepAwakeStopper
+        command: ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+            "try{[void][Threading.EventWaitHandle]::OpenExisting('SimplyBarKeepAwake').Set()}catch{}"]
+    }
+    readonly property var headerActions: ({
+        arrange: ["drag_indicator", qsTr("Arrange")], settings: [settings.icons.settings, qsTr("Settings")],
+        power: [settings.icons.power, qsTr("Power")], lock: ["lock", qsTr("Lock PC")], snip: ["screenshot_region", qsTr("Snipping Tool")],
+        theme: [settings.icons.palette, qsTr("Dark or light")], mute: ["volume_off", qsTr("Mute")], taskManager: ["monitoring", qsTr("Task Manager")] })
+    function runHeader(id: string): void {
+        if (id === "arrange") {
+            ControlBus.arrangeMode = !ControlBus.arrangeMode
+        } else if (id === "settings") {
+            ControlBus.arrangeMode = false
+            drawer.close()
+            ControlBus.openSettingsOn("general", center.Screen)
+        } else if (id === "power") {
+            center.pendingPowerAction = ""
+            center.showPage("power")
+        } else if (id === "theme") {
+            winTheme.toggle()
+        } else {
+            runTile(id)
+        }
+    }
+
+    function runTile(id: string): void {
+        if (id === "mute") speakers.toggleMute()
+        else if (id === "lock") lockPc.run()
+        else if (id === "taskManager") taskManager.run()
+        else if (id === "keepAwake") {
+            ControlBus.keepAwake = !ControlBus.keepAwake
+            if (ControlBus.keepAwake) keepAwakeHolder.run()
+            else keepAwakeStopper.run()
+        } else if (tileLinks[id]) center.openUrl(tileLinks[id])
+    }
     property int utilitiesPage: 0
+
+    readonly property bool verticalSliders: ControlBus.prefs.ccSliderStyle === "vertical"
+    // The B layout: radio tiles sit beside the tall sliders
+    readonly property bool bentoMerged: {
+        const hidden = ControlBus.controlCenterHiddenSections
+        return verticalSliders && ControlBus.prefs.ccSideBySide
+            && hidden.indexOf("connectivity") === -1 && hidden.indexOf("sliders") === -1
+    }
+
+    // The line under the account name, chosen in Settings
+    property date today: new Date()
+    readonly property string headerText: {
+        switch (ControlBus.prefs.ccHeaderText) {
+        case "date": return Qt.locale().toString(today, "dddd, d MMMM")
+        case "email": return userProfile.email || userProfile.accountType || ""
+        case "custom": return ControlBus.prefs.ccHeaderCustom.trim()
+        }
+        return ""
+    }
+
+    Timer {
+        interval: 60000
+        repeat: true
+        triggeredOnStart: true
+        running: drawer.shown
+        onTriggered: center.today = new Date()
+    }
 
     function swText(ms: real): string {
         const total = Math.floor(ms)
@@ -991,7 +946,9 @@ Item {
         const secs = Math.floor(total / 1000)
         const mins = Math.floor(secs / 60)
         const s = secs % 60
-        return `${mins}:${s < 10 ? "0" : ""}${s}.${cc < 10 ? "0" : ""}${cc}`
+        const hours = Math.floor(mins / 60)
+        const m = hours > 0 ? `${hours}:${String(mins % 60).padStart(2, "0")}` : `${mins}`
+        return `${m}:${s < 10 ? "0" : ""}${s}.${cc < 10 ? "0" : ""}${cc}`
     }
 
     property bool nightLightOn: false
@@ -1065,6 +1022,27 @@ Item {
         setBtEnabled(!effectiveBtOn)
     }
 
+    // Track which multi-notification app groups are expanded
+    property var expandedNotifGroups: ({})
+
+    function isNotifGroupExpanded(appId: string): bool {
+        return expandedNotifGroups[String(appId)] === true
+    }
+
+    function toggleNotifGroup(appId: string): void {
+        const key = String(appId)
+        const next = Object.assign({}, expandedNotifGroups)
+        next[key] = !next[key]
+        expandedNotifGroups = next
+    }
+
+    readonly property bool ccHasTrack: ccNowPlaying.available && (ccNowPlaying.title || "").trim().length > 0
+
+    NowPlaying {
+        id: ccNowPlaying
+        positionInterval: 1000
+    }
+
     readonly property var notifGroups: {
         const list = notifCenter.notifications || []
         const muted = ControlBus.controlCenterMutedApps || []
@@ -1116,18 +1094,31 @@ Item {
     }
 
     function syncBusTimer() {
-        if (PomodoroTimer.running || PomodoroTimer.started) {
+        // Show any actively running timer first so a paused Pomodoro never masks a running Timer/Stopwatch
+        if (PomodoroTimer.running) {
             ControlBus.activeTimerKind = "pomodoro"
             ControlBus.activeTimerText = clockText(PomodoroTimer.secondsLeft)
-            ControlBus.activeTimerRunning = PomodoroTimer.running
-        } else if (countdown.running || countdown.paused || countdown.done) {
+            ControlBus.activeTimerRunning = true
+        } else if (countdown.running) {
             ControlBus.activeTimerKind = "timer"
-            ControlBus.activeTimerText = countdown.done ? qsTr("Done") : clockText(countdown.secondsLeft)
-            ControlBus.activeTimerRunning = countdown.running
-        } else if (stopwatch.running || stopwatch.shown > 0) {
+            ControlBus.activeTimerText = clockText(countdown.secondsLeft)
+            ControlBus.activeTimerRunning = true
+        } else if (stopwatch.running) {
             ControlBus.activeTimerKind = "stopwatch"
             ControlBus.activeTimerText = clockText(Math.floor(stopwatch.shown / 1000))
-            ControlBus.activeTimerRunning = stopwatch.running
+            ControlBus.activeTimerRunning = true
+        } else if (PomodoroTimer.started) {
+            ControlBus.activeTimerKind = "pomodoro"
+            ControlBus.activeTimerText = clockText(PomodoroTimer.secondsLeft)
+            ControlBus.activeTimerRunning = false
+        } else if (countdown.paused || countdown.done) {
+            ControlBus.activeTimerKind = "timer"
+            ControlBus.activeTimerText = countdown.done ? qsTr("Done") : clockText(countdown.secondsLeft)
+            ControlBus.activeTimerRunning = false
+        } else if (stopwatch.shown > 0) {
+            ControlBus.activeTimerKind = "stopwatch"
+            ControlBus.activeTimerText = clockText(Math.floor(stopwatch.shown / 1000))
+            ControlBus.activeTimerRunning = false
         } else {
             ControlBus.activeTimerKind = ""
             ControlBus.activeTimerText = ""
@@ -1161,9 +1152,9 @@ Item {
     Connections {
         target: FocusTimers
         // One toast, however many screens show the panel
-        function onCountdownFinished(minutes: int) {
+        function onCountdownFinished(seconds: int) {
             if (FocusTimers.widgets[0] === center)
-                center.sendToast(qsTr("Timer finished"), qsTr("Your %1-minute timer is complete.").arg(minutes))
+                center.sendToast(qsTr("Timer finished"), qsTr("Your %1 timer is complete.").arg(center.durationText(seconds)))
         }
     }
 
@@ -1185,6 +1176,8 @@ Item {
     Connections {
         target: PomodoroTimer
         function onNowChanged() { center.syncBusTimer() }
+        function onSecondsLeftChanged() { center.syncBusTimer() }
+        function onStartedChanged() { center.syncBusTimer() }
         function onRunningChanged() { center.syncBusTimer() }
         function onPhaseChanged() { center.syncBusTimer() }
         function onEnded(phase: string, next: string) {
@@ -1359,7 +1352,25 @@ Item {
     }
 
     function clockText(seconds: int): string {
-        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+        const hours = Math.floor(seconds / 3600)
+        const minutes = Math.floor(seconds % 3600 / 60)
+        const tail = String(seconds % 60).padStart(2, "0")
+        return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`
+    }
+
+    function durationText(seconds: int): string {
+        const parts = [
+            [Math.floor(seconds / 3600), qsTr("%1 h")],
+            [Math.floor(seconds % 3600 / 60), qsTr("%1 min")],
+            [seconds % 60, qsTr("%1 s")]
+        ]
+        return parts.filter(part => part[0] > 0).map(part => part[1].arg(part[0])).join(" ")
+    }
+
+    // A hover-opened panel doesn't take the keyboard until it is pinned
+    function focusInput(input: Item) {
+        drawer.open(true)
+        input.forceActiveFocus()
     }
 
     function openUrl(url: string) {
@@ -1368,17 +1379,23 @@ Item {
         Qt.openUrlExternally(url)
     }
 
-    function toggleMenu(menu: Menu, button: Item) {
-        if (menu.visible) {
-            menu.close()
-            return
+    function openScreenMenu(button: Item): void {
+        const list = []
+        for (let i = 0; i < displayRepeater.count; ++i) {
+            const d = displayRepeater.itemAt(i)
+            const current = center.brightnessScreen !== "" ? String(d.monitor) === center.brightnessScreen
+                : d.monitor === screenBrightness.monitor
+            list.push({ value: String(d.monitor), label: `${d.name} · ${d.subtitle}`, icon: center.settings.icons.monitor, checked: current })
         }
-        (menu as SourceMenu)?.fitWidth()
-        const targetWidth = menu.width > 0 ? menu.width : center.settings.menuWidth
-        menu.popup(button, button.width - targetWidth, button.height + 4)
+        screenMenu.actions = list
+        screenMenu.openFrom(button)
     }
 
     function toggleDrawer() {
+        if (!ControlBus.controlCenterEnabled) {
+            drawer.close()
+            return
+        }
         drawer.toggle()
     }
 
@@ -1443,6 +1460,7 @@ Item {
     readonly property bool isWindowHost: ControlBus.primaryWindowHost === center
 
     Component.onCompleted: {
+        Qt.callLater(center.syncBusTimer)
         ControlBus.registerWindowHost(center)
         ControlBus.registerMonitors(network, wifi, bluetooth, speakers)
         PomodoroTimer.attach(center)
@@ -1711,14 +1729,14 @@ Item {
     }
 
     Timer {
-        id: mixerPollTimer
         interval: 2500
         repeat: true
         running: drawer.shown && center.mixerExpanded
         onTriggered: center.refreshAppMixer()
     }
 
-    Hotkey {
+    SbHotkey {
+        action: "controlCenterHotkey"
         keys: ControlBus.controlCenterEnabled ? ControlBus.controlCenterHotkey.trim() : ""
         onActivated: center.toggleDrawer()
     }
@@ -1732,13 +1750,13 @@ Item {
             if (screen === "" || center.Screen.name === "" || screen === center.Screen.name)
                 center.toggleDrawer()
         }
-        function onOpenRequested(screen: string) {
-            if (screen === "" || center.Screen.name === "" || screen === center.Screen.name)
-                drawer.open(false)
-        }
-        function onReleaseRequested(screen: string) {
-            if (screen === "" || center.Screen.name === "" || screen === center.Screen.name)
-                drawer.release()
+    }
+
+    Connections {
+        target: ControlBus
+        function onControlCenterEnabledChanged() {
+            if (!ControlBus.controlCenterEnabled)
+                drawer.close()
         }
     }
 
@@ -1748,6 +1766,8 @@ Item {
 
         function onShownChanged() {
             ControlBus.ccOpen = drawer.shown
+            if (!drawer.shown)
+                ControlBus.arrangeMode = false
             if (drawer.shown)
                 ControlBus.setTargetScreen(center.Screen)
             if (drawer.shown) {
@@ -1774,10 +1794,11 @@ Item {
         anchors.right: parent.right
         y: center.hoverTopMargin
         height: Math.max(0, parent.height - center.hoverTopMargin)
-        visible: ControlBus.edgeTriggerActive(ControlBus.controlCenterEdgeScreen, center.Screen)
+        visible: ControlBus.controlCenterEnabled && ControlBus.edgeTriggerActive(ControlBus.controlCenterEdgeScreen, center.Screen)
 
         // Subtle right-edge peek pill so the 2px trigger is discoverable
         Rectangle {
+            visible: ControlBus.prefs.edgeHandles
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: 2
@@ -1870,8 +1891,8 @@ Item {
         // Same semi-transparent surface as the top bar and hover cards.
         panelColor: center.settings.popupColor
         panelBorderColor: center.theme.colors.border
-        stayVisibleOnFocusLoss: ControlBus.controlCenterStayOpen
-        keepOpen: zoneHover.hovered || speakerMenu.visible || screenMenu.visible
+        stayVisibleOnFocusLoss: ControlBus.controlCenterStayOpen || ControlBus.arrangeMode
+        keepOpen: ControlBus.arrangeMode || zoneHover.hovered || speakerMenu.visible || screenMenu.visible
 
         Item {
             id: surface
@@ -1892,7 +1913,6 @@ Item {
 
                 // MAIN PAGE
                 Item {
-                    id: mainPage
                     z: 1
 
                     // No anchors: x slides the page while it cross-fades
@@ -1932,26 +1952,26 @@ Item {
                             id: mainColumn
 
                             width: mainScroll.width
-                            spacing: 9
+                            spacing: center.compact ? 5 : 8
 
                             // User profile header + Settings + Power
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 3
-                                Layout.rightMargin: 3
+                                Layout.leftMargin: 12
+                                Layout.rightMargin: 12
                                 Layout.topMargin: 6
-                                spacing: 9
+                                spacing: 12
 
                                 readonly property bool showUser: ControlBus.controlCenterShowUserCard
                                     && (ControlBus.controlCenterShowUserAvatar
                                         || ControlBus.controlCenterShowUserName
-                                        || ControlBus.controlCenterShowUserEmail)
+                                        || center.headerText !== "")
 
                                 Rectangle {
                                     visible: ControlBus.controlCenterShowUserCard && ControlBus.controlCenterShowUserAvatar
-                                    Layout.preferredWidth: 36
-                                    Layout.preferredHeight: 36
-                                    radius: 18
+                                    Layout.preferredWidth: 46
+                                    Layout.preferredHeight: 46
+                                    radius: 23
                                     color: Qt.alpha(center.settings.accentColor, 0.14)
                                     border.width: 1
                                     border.color: center.settings.mainBorderColor
@@ -1975,7 +1995,7 @@ Item {
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    visible: parent.showUser && (ControlBus.controlCenterShowUserName || ControlBus.controlCenterShowUserEmail)
+                                    visible: parent.showUser && (ControlBus.controlCenterShowUserName || center.headerText !== "")
                                     spacing: 1
 
                                     Text {
@@ -1984,148 +2004,144 @@ Item {
                                         text: userProfile.name || qsTr("User")
                                         textFormat: Text.PlainText
                                         color: center.settings.popupTextColor
-                                        font: center.settings.popupCardTitleFont
+                                        font: center.settings.popupTitleFont
                                         elide: Text.ElideRight
                                     }
 
                                     Text {
                                         Layout.fillWidth: true
-                                        visible: ControlBus.controlCenterShowUserEmail && text !== ""
-                                        text: userProfile.email || userProfile.accountType || ""
+                                        visible: text !== ""
+                                        text: center.headerText
                                         textFormat: Text.PlainText
                                         color: center.settings.popupSecondaryTextColor
                                         font.family: center.settings.popupFont.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                         elide: Text.ElideRight
                                     }
                                 }
 
                                 Item {
                                     Layout.fillWidth: true
-                                    visible: !parent.showUser || (!ControlBus.controlCenterShowUserName && !ControlBus.controlCenterShowUserEmail)
+                                    visible: !parent.showUser || (!ControlBus.controlCenterShowUserName && center.headerText === "")
                                 }
 
-                                IconButton {
-                                    glyph: center.settings.icons.settings
-                                    iconSize: 15
-                                    boxSize: 28
-                                    cornerRadius: 14
-                                    tip: qsTr("Settings")
-                                    onClicked: {
-                                        drawer.close()
-                                        ControlBus.openSettingsOn("general", center.Screen)
-                                    }
-                                }
+                                Row {
+                                    spacing: 9
 
-                                IconButton {
-                                    id: headerPower
-                                    glyph: center.settings.icons.power
-                                    iconSize: 15
-                                    boxSize: 28
-                                    cornerRadius: 14
-                                    tip: qsTr("Power")
-                                    onClicked: {
-                                        center.pendingPowerAction = ""
-                                        center.showPage("power")
+                                    Repeater {
+                                        model: ControlBus.ccHeaderButtons.filter(id => center.headerActions[id] !== undefined)
+
+                                        delegate: IconButton {
+                                            required property string modelData
+                                            glyph: modelData === "arrange" && ControlBus.arrangeMode ? "check" : center.headerActions[modelData][0]
+                                            iconSize: 17
+                                            boxSize: 34
+                                            cornerRadius: 17
+                                            tip: center.headerActions[modelData][1]
+                                            onClicked: center.runHeader(modelData)
+                                        }
                                     }
                                 }
                             }
 
                             // The panel is intentionally limited to daily-use controls.
                             Repeater {
-                                model: ["connectivity", "sliders", "toggles", "utilities", "notifications"]
+                                model: ControlBus.controlCenterOrder.sections
 
-                                delegate: ColumnLayout {
+                                delegate: SbArrangeBox {
                                     id: sectionDelegate
                                     required property string modelData
                                     required property int index
-                                    Layout.fillWidth: true
-                                    visible: sectionDelegate.modelData !== "toggles" || ControlBus.controlCenterQuickTiles.length > 0
-                                    spacing: 6
+                                    group: "sections"
+                                    itemId: modelData
+                                    header: true
+                                    hideable: true
+                                    title: modelData === "connectivity" ? qsTr("Connectivity")
+                                        : modelData === "sliders" ? (center.bentoMerged ? qsTr("Side by side") : qsTr("Sound and display"))
+                                        : modelData === "toggles" ? qsTr("Quick tiles")
+                                        : modelData === "media" ? qsTr("Now playing")
+                                        : modelData === "utilities" ? qsTr("Focus and time") : qsTr("Notifications")
+                                    accent: center.settings.accentColor
+                                    textColor: center.settings.popupTextColor
+                                    actionText: modelData === "sliders" && center.bentoMerged ? qsTr("Separate") : ""
+                                    onAction: ControlBus.setPref("ccSideBySide", false)
 
-                                    // Plain divider between control groups
+                                    // Outline of the drop that would join the two
                                     Rectangle {
-                                        visible: sectionDelegate.index > 0 && sectionDelegate.modelData !== "notifications"
-                                        Layout.fillWidth: true
-                                        Layout.leftMargin: 22
-                                        Layout.rightMargin: 22
-                                        Layout.topMargin: 2
-                                        Layout.bottomMargin: 2
-                                        Layout.preferredHeight: 1
-                                        color: center.settings.popupDividerColor
+                                        parent: sectionDelegate
+                                        anchors.fill: parent
+                                        z: 99
+                                        visible: ControlBus.arrangeJoinHover
+                                            && (sectionDelegate.modelData === "connectivity" || sectionDelegate.modelData === "sliders")
+                                        color: "transparent"
+                                        radius: center.settings.cardRadius
+                                        border.width: 2
+                                        border.color: center.settings.accentColor
                                     }
+                                    Layout.fillWidth: true
+                                    visible: (ControlBus.arrangeMode || !hiddenByUser)
+                                        && !(modelData === "connectivity" && center.bentoMerged)
+                                        && (modelData !== "toggles" || ControlBus.controlCenterQuickTiles.length > 0)
+                                        && (modelData !== "media" || (ControlBus.prefs.ccShowMedia && (!ControlBus.prefs.ccMediaHideEmpty || center.ccHasTrack)))
 
                                     // Centered "Notifications" divider above notifications
                                     Item {
                                         visible: sectionDelegate.modelData === "notifications"
                                         Layout.fillWidth: true
-                                        Layout.leftMargin: 22
-                                        Layout.rightMargin: 22
-                                        Layout.topMargin: 2
-                                        Layout.bottomMargin: 2
+                                        Layout.leftMargin: 16
+                                        Layout.rightMargin: 16
                                         Layout.preferredHeight: 28
 
-                                        Rectangle {
+                                        Text {
                                             anchors.left: parent.left
-                                            anchors.right: notifDividerLabel.left
-                                            anchors.rightMargin: 10
                                             anchors.verticalCenter: parent.verticalCenter
-                                            height: 1
-                                            color: center.settings.popupDividerColor
+                                            text: qsTr("Notifications")
+                                            textFormat: Text.PlainText
+                                            color: center.settings.popupTextColor
+                                            font.family: center.settings.popupFont.family
+                                            font.pixelSize: ControlBus.fs(13)
+                                            font.weight: Font.DemiBold
                                         }
 
                                         Text {
-                                            id: notifDividerLabel
-                                            anchors.centerIn: parent
-                                            text: qsTr("Notifications")
-                                            textFormat: Text.PlainText
-                                            color: center.settings.popupSecondaryTextColor
-                                            font.family: center.settings.popupFont.family
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                            font.letterSpacing: 0.3
-                                        }
-
-                                        Rectangle {
-                                            anchors.left: notifDividerLabel.right
-                                            anchors.leftMargin: 10
-                                            anchors.right: clearAllNotifsBtn.visible ? clearAllNotifsBtn.left : parent.right
-                                            anchors.rightMargin: clearAllNotifsBtn.visible ? 10 : 0
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            height: 1
-                                            color: center.settings.popupDividerColor
-                                        }
-
-                                        IconButton {
-                                            id: clearAllNotifsBtn
+                                            readonly property bool any: notifCenter.notifications.length > 0
                                             anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
-                                            z: 1
-                                            width: boxSize
-                                            height: boxSize
-                                            visible: notifCenter.notifications.length > 0
-                                            glyph: center.settings.icons.trash
-                                            iconSize: 15
-                                            boxSize: 26
-                                            cornerRadius: 13
-                                            tip: qsTr("Clear all notifications")
-                                            onClicked: {
-                                                if (!center.clearingAllNotifs && notifCenter.notifications.length > 0) {
-                                                    center.clearingAllNotifs = true
-                                                    clearAllNotifsAnim.restart()
+                                            text: any ? qsTr("Clear all") : qsTr("All caught up")
+                                            color: center.settings.popupSecondaryTextColor
+                                            font.family: center.settings.popupFont.family
+                                            font.pixelSize: ControlBus.fs(11)
+
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                anchors.margins: -6
+                                                enabled: parent.any
+                                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                onClicked: {
+                                                    if (!center.clearingAllNotifs) {
+                                                        center.clearingAllNotifs = true
+                                                        clearAllNotifsAnim.restart()
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
                                     Loader {
-                                        id: sectionLoader
+                                        // A loaded card's own Layout margins don't apply, so inset it here
+                                        readonly property int gutter: ["toggles", "utilities", "media", "notifications"]
+                                            .indexOf(sectionDelegate.modelData) !== -1 ? 12 : 0
+
                                         Layout.fillWidth: true
+                                        Layout.leftMargin: gutter
+                                        Layout.rightMargin: gutter
+                                        visible: sectionDelegate.modelData !== "notifications" || center.notifGroups.length > 0
 
                                         sourceComponent: sectionDelegate.modelData === "connectivity" ? connectivitySection
                                             : sectionDelegate.modelData === "sliders" ? slidersSection
                                             : sectionDelegate.modelData === "utilities" ? utilitiesSection
                                             : sectionDelegate.modelData === "toggles" ? togglesSection
+                                            : sectionDelegate.modelData === "media" ? mediaSection
                                             : sectionDelegate.modelData === "notifications" ? notificationsSection
                                             : null
                                     }
@@ -2136,41 +2152,94 @@ Item {
                         }
                     }
 
-                    // CONNECTIONS — paired radio cards
+                    // CONNECTIONS — bento radio tiles
                     Component {
-                        id: connectivitySection
+                        id: radioTiles
 
-                        SectionCard {
+                            GridLayout {
+ columnSpacing: 9
+ rowSpacing: 9
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-
-                                ConnectivityRow {
+                                SbArrangeBox {
+ group: "connectivity"; itemId: "wifi"; accent: center.settings.accentColor
+ horizontal: !center.bentoMerged; Layout.fillWidth: true; Layout.preferredWidth: 1
+ Layout.row: center.bentoMerged ? ControlBus.controlCenterOrder.connectivity.indexOf("wifi") : 0
+ Layout.column: center.bentoMerged ? 0 : ControlBus.controlCenterOrder.connectivity.indexOf("wifi")
+ConnectivityRow {
+                                    id: wifiTile
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: center.bentoMerged ? center.radioHeight : center.compact ? 58 : 70
                                     Layout.preferredWidth: 1
                                     glyph: center.barNetworkIcon()
                                     title: qsTr("Wi-Fi")
                                     subtitle: center.wifiSubtitle()
-                                    actionLabel: qsTr("Manage networks")
                                     on: center.effectiveWifiOn
                                     canQuickToggle: wifi.available
                                     onOpened: center.showPage("wifi")
                                     onQuickToggled: center.toggleWifiRadio()
-                                }
+                                    onMenuRequested: wifiTileMenu.openFrom(wifiTile)
 
-                                ConnectivityRow {
+                                    SbMenu {
+                                        id: wifiTileMenu
+                                        theme: center.theme
+                                        actions: [
+                                            { value: "open", label: qsTr("View networks"), icon: center.settings.icons.wifi },
+                                            { value: "toggle", label: center.effectiveWifiOn ? qsTr("Turn off") : qsTr("Turn on"), icon: "power_settings_new" },
+                                            { value: "settings", label: qsTr("Network settings"), icon: center.settings.icons.settings }
+                                        ]
+                                        onPicked: value => value === "open" ? center.showPage("wifi")
+                                            : value === "toggle" ? center.toggleWifiRadio()
+                                            : center.openUrl("ms-settings:network-wifi")
+                                    }
+                                }
+}
+
+                                SbArrangeBox {
+ group: "connectivity"; itemId: "bluetooth"; accent: center.settings.accentColor
+ horizontal: !center.bentoMerged; Layout.fillWidth: true; Layout.preferredWidth: 1
+ Layout.row: center.bentoMerged ? ControlBus.controlCenterOrder.connectivity.indexOf("bluetooth") : 0
+ Layout.column: center.bentoMerged ? 0 : ControlBus.controlCenterOrder.connectivity.indexOf("bluetooth")
+ConnectivityRow {
+                                    id: btTile
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: center.bentoMerged ? center.radioHeight : center.compact ? 58 : 70
                                     Layout.preferredWidth: 1
                                     glyph: center.settings.icons.bluetooth
                                     title: qsTr("Bluetooth")
                                     subtitle: center.bluetoothSubtitle()
-                                    actionLabel: qsTr("Manage devices")
                                     on: center.effectiveBtOn
                                     canQuickToggle: true
                                     onOpened: center.showPage("bt")
                                     onQuickToggled: center.toggleBtRadio()
+                                    onMenuRequested: btTileMenu.openFrom(btTile)
+
+                                    SbMenu {
+                                        id: btTileMenu
+                                        theme: center.theme
+                                        actions: [
+                                            { value: "open", label: qsTr("View devices"), icon: center.settings.icons.bluetooth },
+                                            { value: "toggle", label: center.effectiveBtOn ? qsTr("Turn off") : qsTr("Turn on"), icon: "power_settings_new" },
+                                            { value: "settings", label: qsTr("Bluetooth settings"), icon: center.settings.icons.settings }
+                                        ]
+                                        onPicked: value => value === "open" ? center.showPage("bt")
+                                            : value === "toggle" ? center.toggleBtRadio()
+                                            : center.openUrl("ms-settings:bluetooth")
+                                    }
                                 }
+}
+                            }
+                    }
+
+                    Component {
+                        id: connectivitySection
+
+                        ColumnLayout {
+                            Loader {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 12
+                                Layout.rightMargin: 12
+                                active: !center.bentoMerged
+                                sourceComponent: radioTiles
                             }
                         }
                     }
@@ -2179,25 +2248,30 @@ Item {
                         id: togglesSection
 
                         SectionCard {
+                            inset: center.compact ? 7 : 10
 
                             GridLayout {
                                 Layout.fillWidth: true
-                                columns: Math.max(1, Math.min(5, ControlBus.controlCenterQuickTiles.length))
-                                columnSpacing: 10
-                                rowSpacing: 12
+                                columns: Math.max(1, Math.min(center.tileColumns, ControlBus.controlCenterQuickTiles.length))
+                                columnSpacing: center.compact ? 7 : 10
+                                rowSpacing: center.compact ? 7 : 12
 
                                 Repeater {
                                     model: ControlBus.controlCenterQuickTiles
 
                                     delegate: Column {
                                         id: toggleCell
+                                        spacing: 6
 
                                         required property string modelData
+                                        objectName: "arr:tiles:" + modelData
 
                                         readonly property bool on: modelData === "dnd" ? dnd.active
                                             : modelData === "nightLight" ? center.nightLightOn
                                             : modelData === "microphone" ? (microphone.available && !microphone.muted)
                                             : modelData === "theme" ? winTheme.dark
+                                            : modelData === "mute" ? speakers.muted
+                                            : modelData === "keepAwake" ? ControlBus.keepAwake
                                             : false
                                         readonly property string glyph: modelData === "microphone" && !on
                                             ? center.settings.icons.microphoneOff
@@ -2206,24 +2280,36 @@ Item {
                                             : modelData === "microphone" ? center.settings.icons.microphone
                                             : modelData === "theme" ? center.settings.icons.palette
                                             : modelData === "snip" ? "screenshot_region"
-                                            : ""
-                                        readonly property string label: modelData === "dnd" ? qsTr("DND")
+                                            : center.extraTiles[modelData]?.[0] ?? ""
+                                        readonly property string label: modelData === "dnd" ? qsTr("Do not disturb")
                                             : modelData === "nightLight" ? qsTr("Night Light")
-                                            : modelData === "microphone" ? qsTr("Mic")
-                                            : modelData === "theme" ? qsTr("Theme")
-                                            : modelData === "snip" ? qsTr("Snip")
-                                            : modelData
+                                            : modelData === "microphone" ? qsTr("Microphone")
+                                            : modelData === "theme" ? qsTr("Dark theme")
+                                            : modelData === "snip" ? qsTr("Snipping Tool")
+                                            : center.extraTiles[modelData]?.[1] ?? modelData
 
                                         Layout.fillWidth: true
                                         Layout.preferredWidth: 1
                                         Layout.minimumWidth: 0
 
                                         Toggle {
+ SbDragHandle {
+  anchors.fill: parent
+  target: toggleCell
+  group: "tiles"
+  itemId: toggleCell.modelData
+  horizontal: true
+  accent: center.settings.accentColor
+ }
                                             width: parent.width
-                                            implicitHeight: 40
+                                            implicitHeight: center.tileHeight
                                             glyph: toggleCell.glyph
                                             on: toggleCell.on
                                             tip: toggleCell.label
+                                            tipDetail: toggleCell.modelData === "snip" ? qsTr("Capture the screen")
+                                                : toggleCell.modelData === "microphone" ? (toggleCell.on ? qsTr("On") : qsTr("Muted or unavailable"))
+                                                : center.tileLinks[toggleCell.modelData] || toggleCell.modelData === "lock" || toggleCell.modelData === "taskManager" ? qsTr("Open")
+                                                : toggleCell.on ? qsTr("On") : qsTr("Off")
 
                                             onToggled: {
                                                 if (toggleCell.modelData === "dnd")
@@ -2234,8 +2320,8 @@ Item {
                                                     microphone.toggleMute()
                                                 else if (toggleCell.modelData === "theme")
                                                     winTheme.toggle()
-                                                else if (toggleCell.modelData === "snip")
-                                                    center.openUrl("ms-screenclip:")
+                                                else
+                                                    center.runTile(toggleCell.modelData)
                                             }
                                         }
                                     }
@@ -2244,20 +2330,26 @@ Item {
                         }
                     }
 
-                    // SOUND & DISPLAY — paired wallpaper-accent sliders
+                    // SOUND & DISPLAY
                     Component {
-                        id: slidersSection
+                        id: levelSliders
 
-                        SectionCard {
-                            ColumnLayout {
+                        GridLayout {
+                            columnSpacing: 9
+                            rowSpacing: 9
+
+                            SbArrangeBox {
+                                group: "sliders"; itemId: "brightness"; accent: center.settings.accentColor
+                                horizontal: center.verticalSliders
                                 Layout.fillWidth: true
-                                spacing: 10
+                                Layout.preferredWidth: 1
+                                Layout.row: center.verticalSliders ? 0 : ControlBus.controlCenterOrder.sliders.indexOf("brightness")
+                                Layout.column: center.verticalSliders ? ControlBus.controlCenterOrder.sliders.indexOf("brightness") : 0
 
-                                LevelRow {
+                                LevelBar {
+                                    vertical: center.verticalSliders
                                     glyph: center.settings.icons.brightness
                                     tip: qsTr("Brightness")
-                                    label: qsTr("Brightness")
-                                    description: screenBrightness.displays.count > 1 ? center.currentBrightnessName : ""
                                     value: center.selectedBrightness()
                                     active: screenBrightness.available
                                     onMoved: value => {
@@ -2269,107 +2361,129 @@ Item {
                                                 screenBrightness.setDisplayBrightness(display.monitor, value)
                                         }
                                     }
-                                    selectable: screenBrightness.displays.count > 1
-                                    selectorTip: qsTr("Choose display")
-                                    onSelectorClicked: button => center.toggleMenu(screenMenu, button)
                                 }
+                            }
 
-                                LevelRow {
+                            SbArrangeBox {
+                                group: "sliders"; itemId: "volume"; accent: center.settings.accentColor
+                                horizontal: center.verticalSliders
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.row: center.verticalSliders ? 0 : ControlBus.controlCenterOrder.sliders.indexOf("volume")
+                                Layout.column: center.verticalSliders ? ControlBus.controlCenterOrder.sliders.indexOf("volume") : 0
+
+                                LevelBar {
+                                    vertical: center.verticalSliders
                                     glyph: center.volumeIcon(speakers.volume, speakers.muted)
                                     tip: qsTr("Mute or unmute volume")
-                                    label: qsTr("Volume")
-                                    description: center.currentSpeakerName
                                     value: speakers.volume
                                     active: speakers.available
                                     dimmed: speakers.muted
                                     glyphButton: true
-                                    selectable: speakers.available
-                                    selectorTip: qsTr("Choose output device")
                                     onMoved: value => speakers.setVolume(value)
                                     onGlyphClicked: speakers.toggleMute()
-                                    onSelectorClicked: button => center.toggleMenu(speakerMenu, button)
+                                }
+                            }
+                        }
+                    }
+
+                    Component {
+                        id: slidersSection
+
+                        ColumnLayout {
+                            spacing: 8
+
+                            // Vertical: tall bars, with the radio tiles beside them
+                            RowLayout {
+                                visible: center.verticalSliders
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 12
+                                Layout.rightMargin: 12
+                                spacing: 9
+
+                                Loader {
+                                    Layout.fillWidth: true
+                                    visible: active
+                                    active: center.bentoMerged
+                                    sourceComponent: radioTiles
+                                }
+                                Loader {
+                                    Layout.fillWidth: !center.bentoMerged
+                                    Layout.preferredWidth: center.bentoMerged ? 137 : -1
+                                    active: center.verticalSliders
+                                    sourceComponent: levelSliders
+                                }
+                            }
+
+                            SectionCard {
+                                inset: 8
+
+                                Loader {
+                                    Layout.fillWidth: true
+                                    visible: active
+                                    active: !center.verticalSliders
+                                    sourceComponent: levelSliders
                                 }
 
-                                // Per-app volume mixer
-                                Rectangle {
+                                DeviceRow {
+                                    visible: screenBrightness.displays.count > 1
+                                    glyph: center.settings.icons.monitor
+                                    name: center.currentBrightnessName
+                                    selectable: center.settings.sourceSelector && screenBrightness.available
+                                    expanded: screenMenu.visible && screenMenu.opener === this
+                                    onPicked: button => center.openScreenMenu(button)
+                                }
+
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 34
-                                    radius: center.settings.pillRadius
-                                    color: center.mixerExpanded
-                                        ? Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.14 : 0.10)
-                                        : (mixerHeaderArea.containsMouse ? center.settings.controlHoverColor : center.settings.mainRaisedColor)
-                                    border.width: 1
-                                    border.color: center.mixerExpanded
-                                        ? Qt.alpha(center.settings.accentColor, 0.35)
-                                        : center.settings.mainBorderColor
+                                    spacing: 8
 
-                                    Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                                    Behavior on border.color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 12
-                                        anchors.rightMargin: 10
-                                        spacing: 8
-
-                                        Glyph {
-                                            text: "tune"
-                                            color: center.mixerExpanded ? center.settings.accentColor : center.settings.popupSecondaryTextColor
-                                            font.pixelSize: 15
-                                            Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: qsTr("App Volume Mixer")
-                                            color: center.settings.popupTextColor
-                                            font.family: center.settings.popupFont.family
-                                            font.pixelSize: 12
-                                            font.weight: Font.Medium
-                                        }
-
-                                        Rectangle {
-                                            visible: appAudioModel.count > 0
-                                            implicitWidth: countLabel.implicitWidth + 12
-                                            implicitHeight: 18
-                                            radius: 9
-                                            color: Qt.alpha(center.settings.accentColor, center.theme.dark ? 0.20 : 0.14)
-
-                                            Text {
-                                                id: countLabel
-                                                anchors.centerIn: parent
-                                                text: String(appAudioModel.count)
-                                                color: center.settings.accentColor
-                                                font.family: center.settings.popupFont.family
-                                                font.pixelSize: 10
-                                                font.weight: Font.DemiBold
-                                            }
-                                        }
-
-                                        Glyph {
-                                            text: center.settings.icons.chevron
-                                            color: center.settings.popupTertiaryTextColor
-                                            font.pixelSize: 16
-                                            rotation: center.mixerExpanded ? 90 : 0
-                                            Behavior on rotation {
-                                                NumberAnimation {
-                                                    duration: ControlBus.motionSpatialDuration
-                                                    easing.type: Easing.BezierSpline
-                                                    easing.bezierCurve: ControlBus.motionSpatialCurve
-                                                }
-                                            }
-                                        }
+                                    DeviceRow {
+                                        glyph: center.settings.icons.speakers
+                                        name: center.currentSpeakerName
+                                        selectable: center.settings.sourceSelector && speakers.available
+                                        expanded: speakerMenu.visible
+                                        onPicked: button => speakerMenu.openFrom(button)
                                     }
 
-                                    MouseArea {
-                                        id: mixerHeaderArea
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            center.mixerExpanded = !center.mixerExpanded
-                                            if (center.mixerExpanded)
-                                                center.refreshAppMixer()
+                                    Rectangle {
+                                        Layout.preferredWidth: mixerLabel.implicitWidth + 24
+                                        Layout.preferredHeight: 30
+                                        radius: 15
+                                        color: center.mixerExpanded ? center.settings.accentColor
+                                            : mixerHeaderArea.containsMouse ? center.settings.controlHoverColor
+                                            : center.settings.mainRaisedColor
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: qsTr("App volume mixer")
+
+                                        Row {
+                                            id: mixerLabel
+                                            anchors.centerIn: parent
+                                            spacing: 5
+                                            readonly property color ink: center.mixerExpanded ? center.settings.onAccentColor : center.settings.popupTextColor
+
+                                            Glyph { text: "tune"; color: mixerLabel.ink; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: qsTr("Mixer")
+                                                color: mixerLabel.ink
+                                                font.family: center.settings.popupFont.family
+                                                font.pixelSize: ControlBus.fs(12)
+                                                font.weight: Font.DemiBold
+                                            }
+                                            Glyph { text: center.settings.icons.chevronDown; color: mixerLabel.ink; font.pixelSize: 14; rotation: center.mixerExpanded ? 180 : 0; anchors.verticalCenter: parent.verticalCenter }
+                                        }
+
+                                        MouseArea {
+                                            id: mixerHeaderArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                center.mixerExpanded = !center.mixerExpanded
+                                                if (center.mixerExpanded)
+                                                    center.refreshAppMixer()
+                                            }
                                         }
                                     }
                                 }
@@ -2397,17 +2511,15 @@ Item {
                                         width: parent.width
                                         spacing: 8
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            Layout.topMargin: 4
-                                            Layout.bottomMargin: 4
-                                            visible: appAudioModel.count === 0
-                                            text: qsTr("No active audio apps")
-                                            color: center.settings.popupTertiaryTextColor
-                                            font.family: center.settings.popupFont.family
-                                            font.pixelSize: 11
-                                            horizontalAlignment: Text.AlignHCenter
-                                        }
+SbEmptyState {
+ Layout.fillWidth: true
+ Layout.margins: 6
+ visible: appAudioModel.count === 0
+ glyph: "volume_off"
+ iconSize: 20
+ title: qsTr("No active audio apps")
+ color: center.settings.popupSecondaryTextColor
+}
 
                                         Repeater {
                                             model: appAudioModel
@@ -2465,7 +2577,6 @@ Item {
                                                 }
 
                                                 Item {
-                                                    id: appTrack
                                                     Layout.fillWidth: true
                                                     Layout.preferredHeight: 34
 
@@ -2478,7 +2589,6 @@ Item {
                                                         clip: true
 
                                                         Rectangle {
-                                                            id: appFill
                                                             anchors.left: parent.left
                                                             anchors.top: parent.top
                                                             anchors.bottom: parent.bottom
@@ -2491,7 +2601,7 @@ Item {
 
                                                             Behavior on width {
                                                                 enabled: !appSliderArea.pressed
-                                                                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                                                                NumberAnimation { duration: ControlBus.ms(150); easing.type: Easing.OutCubic }
                                                             }
                                                             Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
 
@@ -2520,19 +2630,19 @@ Item {
                                                                     ? center.settings.onAccentColor
                                                                     : center.settings.popupTextColor
                                                                 font.family: center.settings.popupFont.family
-                                                                font.pixelSize: 11
+                                                                font.pixelSize: ControlBus.fs(11)
                                                                 font.weight: Font.DemiBold
                                                                 elide: Text.ElideRight
                                                                 Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
                                                             }
 
-                                                            Text {
+                                                            SbRollingText {
                                                                 text: appRow.isMuted ? qsTr("Muted") : `${appRow.vol}%`
                                                                 color: !appRow.isMuted && appRow.vol >= 84
                                                                     ? center.settings.onAccentColor
                                                                     : center.settings.popupSecondaryTextColor
                                                                 font.family: center.settings.popupFont.family
-                                                                font.pixelSize: 11
+                                                                font.pixelSize: ControlBus.fs(11)
                                                                 font.weight: Font.DemiBold
                                                             }
                                                         }
@@ -2579,11 +2689,20 @@ Item {
                             // 3-tab segmented pill switcher
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 32
-                                radius: 11
-                                color: center.settings.mainRaisedColor
-                                border.width: 1
-                                border.color: center.settings.mainBorderColor
+                                Layout.preferredHeight: 36
+                                radius: 18
+                                color: center.settings.mainTrackColor
+
+                                SbSlidingHighlight {
+                                    readonly property real segment: (parent.width - 12) / 3
+                                    x: 3 + Math.max(0, ControlBus.controlCenterOrder.utilities.indexOf(["pomodoro", "timer", "stopwatch"][center.utilitiesPage])) * (segment + 3)
+                                    y: 3
+                                    width: segment
+                                    height: parent.height - 6
+                                    radius: height / 2
+                                    color: center.settings.accentColor
+                                    border.width: 0
+                                }
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -2591,25 +2710,35 @@ Item {
                                     spacing: 3
 
                                     Repeater {
-                                        model: [
-                                            { name: qsTr("Pomodoro"), page: 0 },
-                                            { name: qsTr("Timer"), page: 1 },
-                                            { name: qsTr("Stopwatch"), page: 2 }
-                                        ]
+                                        model: ControlBus.controlCenterOrder.utilities.map(id => ({
+                                            pomodoro: { id: id, name: qsTr("Pomodoro"), page: 0 },
+                                            timer: { id: id, name: qsTr("Timer"), page: 1 },
+                                            stopwatch: { id: id, name: qsTr("Stopwatch"), page: 2 }
+                                        })[id])
 
                                         delegate: Rectangle {
                                             id: tabPill
                                             required property var modelData
                                             readonly property bool active: center.utilitiesPage === modelData.page
+                                            objectName: "arr:utilities:" + modelData.id
+
+                                            SbDragHandle {
+                                                anchors.fill: parent
+                                                target: tabPill
+                                                group: "utilities"
+                                                itemId: tabPill.modelData.id
+                                                horizontal: true
+                                                accent: center.settings.popupTextColor
+                                            }
 
                                             Layout.fillWidth: true
                                             Layout.preferredWidth: 1
                                             Layout.fillHeight: true
-                                            radius: 8
-                                            color: active ? center.settings.accentColor
+                                            radius: height / 2
+                                            color: active ? "transparent"
                                                 : tabArea.containsMouse ? center.settings.popupHoverColor : "transparent"
 
-                                            Behavior on color { ColorAnimation { duration: 150 } }
+                                            Behavior on color { ColorAnimation { duration: ControlBus.ms(150) } }
 
                                             Text {
                                                 anchors.centerIn: parent
@@ -2617,7 +2746,7 @@ Item {
                                                 textFormat: Text.PlainText
                                                 color: tabPill.active ? center.settings.onAccentColor : center.settings.popupSecondaryTextColor
                                                 font.family: center.settings.popupFont.family
-                                                font.pixelSize: 11
+                                                font.pixelSize: ControlBus.fs(11)
                                                 font.weight: tabPill.active ? Font.DemiBold : Font.Medium
                                             }
 
@@ -2640,200 +2769,97 @@ Item {
                                 id: utilsPager
 
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 112
+                                Layout.preferredHeight: [pomodoroView, timerView, stopwatchView][center.utilitiesPage].implicitHeight
+                                Behavior on Layout.preferredHeight { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.OutCubic } }
                                 currentIndex: center.utilitiesPage
                                 interactive: false
                                 clip: true
 
                                 // Pomodoro
                                 Item {
-                                    id: pomodoroPage
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        spacing: 12
-
-                                        // Circular progress ring
-                                        Item {
-                                            Layout.preferredWidth: 72
-                                            Layout.preferredHeight: 72
-                                            Layout.alignment: Qt.AlignVCenter
-
-                                            Shape {
-                                                anchors.fill: parent
-                                                preferredRendererType: Shape.CurveRenderer
-                                                smooth: true
-
-                                                ShapePath {
-                                                    fillColor: "transparent"
-                                                    strokeColor: center.settings.mainTrackColor
-                                                    strokeWidth: 5
-                                                    capStyle: ShapePath.RoundCap
-
-                                                    PathAngleArc {
-                                                        centerX: 36
-                                                        centerY: 36
-                                                        radiusX: 30
-                                                        radiusY: 30
-                                                        startAngle: -90
-                                                        sweepAngle: 360
-                                                    }
-                                                }
-
-                                                ShapePath {
-                                                    fillColor: "transparent"
-                                                    strokeColor: center.settings.accentColor
-                                                    strokeWidth: 5
-                                                    capStyle: ShapePath.RoundCap
-
-                                                    PathAngleArc {
-                                                        centerX: 36
-                                                        centerY: 36
-                                                        radiusX: 30
-                                                        radiusY: 30
-                                                        startAngle: -90
-                                                        sweepAngle: Math.max(0.5, 360 * Math.max(0, Math.min(1, PomodoroTimer.progress)))
-                                                    }
-                                                }
-                                            }
-
-                                            // Tip dot on the arc
-                                            Rectangle {
-                                                readonly property real ang: (-90 + 360 * Math.max(0, Math.min(1, PomodoroTimer.progress))) * Math.PI / 180
-                                                x: 36 + 30 * Math.cos(ang) - 3.5
-                                                y: 36 + 30 * Math.sin(ang) - 3.5
-                                                width: 7
-                                                height: 7
-                                                radius: 3.5
-                                                color: center.settings.popupTextColor
-                                            }
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: center.clockText(PomodoroTimer.secondsLeft)
-                                                color: PomodoroTimer.running ? center.settings.popupTextColor : center.settings.popupSecondaryTextColor
-                                                font.family: center.settings.popupFont.family
-                                                font.pixelSize: 14
-                                                font.weight: Font.DemiBold
-                                            }
-                                        }
-
-                                        // Phase & session details
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            Layout.alignment: Qt.AlignVCenter
-                                            spacing: 2
-
-                                            Text {
-                                                text: PomodoroTimer.phase === "focus" ? qsTr("Focus")
-                                                    : PomodoroTimer.phase === "short" ? qsTr("Short break")
-                                                    : qsTr("Long break")
-                                                color: center.settings.popupTextColor
-                                                font.family: center.settings.popupFont.family
-                                                font.pixelSize: 13
-                                                font.weight: Font.DemiBold
-                                            }
-
-                                            Text {
-                                                text: qsTr("Session %1 of %2").arg(PomodoroTimer.cycle + 1).arg(center.settings.sessionsBeforeLongBreak)
-                                                color: center.settings.popupSecondaryTextColor
-                                                font.family: center.settings.popupFont.family
-                                                font.pixelSize: 11
-                                            }
-
-                                            Text {
-                                                text: qsTr("Today: %1 · %2 min").arg(PomodoroTimer.sessionsToday).arg(Math.round(PomodoroTimer.focusSecondsToday / 60))
-                                                color: center.settings.popupTertiaryTextColor
-                                                font.family: center.settings.popupFont.family
-                                                font.pixelSize: 11
-                                            }
-                                        }
-
-                                        // Rounded-square Play/Pause + Skip/Reset controls
-                                        Row {
-                                            Layout.alignment: Qt.AlignVCenter
-                                            spacing: 6
-
-                                            IconButton {
-                                                glyph: PomodoroTimer.running ? center.settings.icons.pause : center.settings.icons.play
-                                                iconSize: 18
-                                                boxSize: 36
-                                                cornerRadius: 12
-                                                active: PomodoroTimer.running
-                                                tip: PomodoroTimer.running ? qsTr("Pause") : qsTr("Start")
-                                                onClicked: PomodoroTimer.toggle()
-                                            }
-
-                                            IconButton {
-                                                glyph: center.settings.icons.skipNext
-                                                iconSize: 17
-                                                boxSize: 36
-                                                cornerRadius: 12
-                                                tip: qsTr("Skip phase")
-                                                onClicked: PomodoroTimer.skip()
-                                            }
-
-                                            IconButton {
-                                                glyph: center.settings.icons.restart
-                                                iconSize: 16
-                                                boxSize: 36
-                                                cornerRadius: 12
-                                                tip: qsTr("Reset")
-                                                onClicked: PomodoroTimer.reset()
-                                            }
-                                        }
+                                    PomodoroView {
+                                        id: pomodoroView
+                                        width: parent.width
+                                        theme: center.theme
+                                        settings: center.settings
                                     }
                                 }
 
                                 // 1: Countdown Timer
                                 Item {
-                                    id: timerPage
-
                                     ColumnLayout {
-                                        anchors.fill: parent
-                                        spacing: 7
+                                        id: timerView
+                                        width: parent.width
+                                        spacing: 8
+
+                                        readonly property bool active: countdown.running || countdown.paused
 
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: 8
 
-                                            IconButton {
-                                                glyph: center.settings.icons.minus
-                                                iconSize: 15
-                                                boxSize: 28
-                                                cornerRadius: 10
-                                                enabled: !countdown.running
-                                                tip: qsTr("-1 min")
-                                                onClicked: countdown.adjustMinutes(-1)
+                                            TimeField {
+                                                settings: center.settings
+                                                // A finished countdown shows its length again, ready to repeat
+                                                seconds: timerView.active ? countdown.secondsLeft : countdown.chosenSeconds
+                                                editable: !timerView.active
+                                                onEdited: value => countdown.setSeconds(value)
+                                                onKeyboardNeeded: input => center.focusInput(input)
                                             }
 
-                                            Text {
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignHCenter
-                                                text: countdown.done ? qsTr("Done!") : center.clockText(countdown.secondsLeft)
-                                                color: countdown.done ? center.settings.accentColor : countdown.running ? center.settings.popupTextColor : center.settings.popupSecondaryTextColor
-                                                font.family: center.settings.popupFont.family
-                                                font.pixelSize: 26
-                                                font.weight: Font.DemiBold
-                                            }
+                                            Item { Layout.fillWidth: true }
 
-                                            IconButton {
-                                                glyph: center.settings.icons.plus
-                                                iconSize: 15
-                                                boxSize: 28
-                                                cornerRadius: 10
-                                                enabled: !countdown.running
-                                                tip: qsTr("+1 min")
-                                                onClicked: countdown.adjustMinutes(1)
+                                            TimerControls {
+                                                theme: center.theme
+                                                settings: center.settings
+                                                running: countdown.running
+                                                canStart: countdown.running || countdown.totalSeconds > 0
+                                                playTip: countdown.running ? qsTr("Pause") : countdown.paused ? qsTr("Resume") : qsTr("Start timer")
+                                                firstGlyph: center.settings.icons.restart
+                                                firstTip: qsTr("Reset")
+                                                firstEnabled: timerView.active || countdown.done
+                                                lastGlyph: center.settings.icons.cancel
+                                                lastTip: qsTr("Clear")
+                                                lastEnabled: countdown.chosenSeconds > 0
+                                                onFirst: countdown.reset()
+                                                onToggle: countdown.toggle()
+                                                onLast: countdown.setSeconds(0)
                                             }
                                         }
 
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 3
+                                            radius: 1.5
+                                            color: center.settings.mainTrackColor
+
+                                            Rectangle {
+                                                width: parent.width * (countdown.done ? 1 : timerView.active ? countdown.progress : 0)
+                                                height: parent.height
+                                                radius: parent.radius
+                                                color: center.settings.accentColor
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: countdown.done ? qsTr("Time’s up")
+                                                : countdown.running ? qsTr("Ends at %1").arg(Qt.formatTime(new Date(Date.now() + countdown.secondsLeft * 1000), Qt.locale().timeFormat(Locale.ShortFormat)))
+                                                : countdown.paused ? qsTr("Paused")
+                                                : qsTr("Type a time or scroll over it")
+                                            color: countdown.done ? center.settings.accentColor : center.settings.popupSecondaryTextColor
+                                            font.family: center.settings.popupFont.family
+                                            font.pixelSize: ControlBus.fs(11)
+                                            elide: Text.ElideRight
+                                        }
+
+                                        // Presets set the length; while counting they add to it
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 4
 
                                             Repeater {
-                                                model: center.settings.timerPresets
+                                                model: timerView.active ? center.settings.timerExtensions : center.settings.timerPresets
 
                                                 delegate: Chip {
                                                     id: presetChip
@@ -2841,76 +2867,13 @@ Item {
                                                     Layout.fillWidth: true
                                                     Layout.preferredWidth: 1
                                                     Layout.preferredHeight: 24
-                                                    text: qsTr("%1m").arg(presetChip.modelData)
-                                                    on: countdown.minutes === presetChip.modelData && !countdown.running && !countdown.done
-                                                    onClicked: countdown.setMinutes(presetChip.modelData)
+                                                    radius: 8
+                                                    text: (timerView.active ? "+" : "")
+                                                        + (presetChip.modelData === 60 ? qsTr("1h") : qsTr("%1m").arg(presetChip.modelData))
+                                                    on: !timerView.active && countdown.chosenSeconds === presetChip.modelData * 60
+                                                    onClicked: timerView.active ? countdown.addSeconds(presetChip.modelData * 60)
+                                                        : countdown.setSeconds(presetChip.modelData * 60)
                                                 }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 4
-                                            radius: 2
-                                            color: center.settings.mainTrackColor
-
-                                            Rectangle {
-                                                width: parent.width * countdown.progress
-                                                height: parent.height
-                                                radius: 2
-                                                color: center.settings.accentColor
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 32
-                                                radius: 11
-                                                color: center.settings.accentColor
-                                                scale: timerPlayArea.pressed ? 0.97 : 1
-
-                                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-
-                                                Row {
-                                                    anchors.centerIn: parent
-                                                    spacing: 6
-
-                                                    Glyph {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: countdown.running ? center.settings.icons.pause : center.settings.icons.play
-                                                        color: center.settings.onAccentColor
-                                                        font.pixelSize: 16
-                                                    }
-
-                                                    Text {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: countdown.running ? qsTr("Pause") : (countdown.paused ? qsTr("Resume") : qsTr("Start Timer"))
-                                                        color: center.settings.onAccentColor
-                                                        font.family: center.settings.popupFont.family
-                                                        font.pixelSize: 12
-                                                        font.weight: Font.DemiBold
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: timerPlayArea
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: countdown.toggle()
-                                                }
-                                            }
-
-                                            IconButton {
-                                                glyph: center.settings.icons.restart
-                                                iconSize: 16
-                                                boxSize: 32
-                                                cornerRadius: 11
-                                                tip: qsTr("Reset")
-                                                onClicked: countdown.reset()
                                             }
                                         }
                                     }
@@ -2918,135 +2881,101 @@ Item {
 
                                 // 2: Stopwatch
                                 Item {
-                                    id: stopwatchPage
-
                                     ColumnLayout {
-                                        anchors.fill: parent
-                                        spacing: 7
+                                        id: stopwatchView
+                                        width: parent.width
+                                        spacing: 8
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: center.swText(stopwatch.shown)
-                                            color: stopwatch.running ? center.settings.popupTextColor : center.settings.popupSecondaryTextColor
-                                            font.family: center.settings.popupFont.family
-                                            font.pixelSize: 26
-                                            font.weight: Font.DemiBold
-                                        }
+                                        readonly property bool settable: !stopwatch.running && stopwatch.laps.length === 0
 
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: 8
 
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 32
-                                                radius: 11
-                                                color: center.settings.accentColor
-                                                scale: swPlayArea.pressed ? 0.97 : 1
-
-                                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-
-                                                Row {
-                                                    anchors.centerIn: parent
-                                                    spacing: 6
-
-                                                    Glyph {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: stopwatch.running ? center.settings.icons.pause : center.settings.icons.play
-                                                        color: center.settings.onAccentColor
-                                                        font.pixelSize: 16
-                                                    }
-
-                                                    Text {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: stopwatch.running ? qsTr("Stop") : (stopwatch.shown > 0 ? qsTr("Resume") : qsTr("Start"))
-                                                        color: center.settings.onAccentColor
-                                                        font.family: center.settings.popupFont.family
-                                                        font.pixelSize: 12
-                                                        font.weight: Font.DemiBold
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    id: swPlayArea
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: stopwatch.toggle()
-                                                }
+                                            TimeField {
+                                                settings: center.settings
+                                                seconds: Math.floor(stopwatch.shown / 1000)
+                                                editable: stopwatchView.settable
+                                                onEdited: value => stopwatch.setSeconds(value)
+                                                onKeyboardNeeded: input => center.focusInput(input)
                                             }
 
-                                            IconButton {
-                                                glyph: center.settings.icons.flag
-                                                iconSize: 15
-                                                boxSize: 32
-                                                cornerRadius: 11
-                                                tip: qsTr("Lap")
-                                                enabled: stopwatch.running
-                                                onClicked: stopwatch.lap()
+                                            Text {
+                                                visible: stopwatch.shown > 0
+                                                Layout.alignment: Qt.AlignBottom
+                                                Layout.bottomMargin: 8
+                                                text: center.swText(stopwatch.shown).slice(-3)
+                                                color: center.settings.popupTertiaryTextColor
+                                                font.family: center.settings.popupFont.family
+                                                font.pixelSize: ControlBus.fs(14)
+                                                font.features: ({ "tnum": 1 })
                                             }
 
-                                            IconButton {
-                                                glyph: center.settings.icons.restart
-                                                iconSize: 16
-                                                boxSize: 32
-                                                cornerRadius: 11
-                                                tip: qsTr("Reset")
-                                                enabled: stopwatch.shown > 0 || stopwatch.running
-                                                onClicked: stopwatch.reset()
+                                            Item { Layout.fillWidth: true }
+
+                                            TimerControls {
+                                                theme: center.theme
+                                                settings: center.settings
+                                                running: stopwatch.running
+                                                playTip: stopwatch.running ? qsTr("Stop") : stopwatch.shown > 0 ? qsTr("Resume") : qsTr("Start")
+                                                firstGlyph: center.settings.icons.restart
+                                                firstTip: qsTr("Reset")
+                                                firstEnabled: stopwatch.shown > 0 || stopwatch.running
+                                                lastGlyph: center.settings.icons.flag
+                                                lastTip: qsTr("Lap")
+                                                lastEnabled: stopwatch.running
+                                                onFirst: stopwatch.reset()
+                                                onToggle: stopwatch.toggle()
+                                                onLast: stopwatch.lap()
                                             }
                                         }
 
-                                        // The laps — newest first
-                                        Flickable {
+                                        Text {
                                             Layout.fillWidth: true
-                                            Layout.fillHeight: true
+                                            text: stopwatch.laps.length > 0
+                                                ? qsTr("Lap %1: %2").arg(stopwatch.laps.length + 1).arg(center.swText(stopwatch.shown - stopwatch.laps[0].total))
+                                                : stopwatch.running ? qsTr("Running")
+                                                : qsTr("Type or scroll to set where it starts")
+                                            color: center.settings.popupSecondaryTextColor
+                                            font.family: center.settings.popupFont.family
+                                            font.pixelSize: ControlBus.fs(11)
+                                            font.features: ({ "tnum": 1 })
+                                            elide: Text.ElideRight
+                                        }
+
+                                        // The laps — newest first
+                                        ListView {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.min(contentHeight, 84)
+                                            visible: count > 0
                                             clip: true
-                                            contentWidth: width
-                                            contentHeight: lapsColumn.implicitHeight
+                                            spacing: 3
                                             boundsBehavior: Flickable.StopAtBounds
-                                            visible: stopwatch.laps.length > 0
+                                            model: stopwatch.laps
 
-                                            ColumnLayout {
-                                                id: lapsColumn
-                                                width: parent ? parent.width : 0
-                                                spacing: 3
+                                            delegate: RowLayout {
+                                                id: lapRow
+                                                required property var modelData
 
-                                                Repeater {
-                                                    model: stopwatch.laps
+                                                width: ListView.view.width
+                                                spacing: 8
 
-                                                    delegate: RowLayout {
-                                                        required property var modelData
-                                                        required property int index
-
-                                                        width: parent.width
-                                                        spacing: 8
-
-                                                        Text {
-                                                            text: qsTr("Lap %1").arg(modelData.num)
-                                                            color: center.settings.popupSecondaryTextColor
-                                                            font: center.settings.popupMetaFont
-                                                        }
-
-                                                        Item {
-                                                            Layout.fillWidth: true
-                                                            Layout.preferredHeight: 1
-                                                        }
-
-                                                        Text {
-                                                            text: `+${center.swText(modelData.split)}`
-                                                            color: center.settings.popupSecondaryTextColor
-                                                            font: center.settings.popupMetaFont
-                                                        }
-
-                                                        Text {
-                                                            Layout.preferredWidth: 72
-                                                            horizontalAlignment: Text.AlignRight
-                                                            text: center.swText(modelData.total)
-                                                            color: center.settings.popupTextColor
-                                                            font: center.settings.popupMetaFont
-                                                        }
-                                                    }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: qsTr("Lap %1").arg(lapRow.modelData.num)
+                                                    color: center.settings.popupSecondaryTextColor
+                                                    font: center.settings.popupMetaFont
+                                                }
+                                                Text {
+                                                    text: `+${center.swText(lapRow.modelData.split)}`
+                                                    color: center.settings.popupSecondaryTextColor
+                                                    font: center.settings.popupMetaFont
+                                                }
+                                                Text {
+                                                    Layout.preferredWidth: 72
+                                                    horizontalAlignment: Text.AlignRight
+                                                    text: center.swText(lapRow.modelData.total)
+                                                    color: center.settings.popupTextColor
+                                                    font: center.settings.popupMetaFont
                                                 }
                                             }
                                         }
@@ -3057,36 +2986,30 @@ Item {
                     }
 
                     // NOTIFICATIONS — the centre, grouped by app
+                    // COMPACT MEDIA MINI-PLAYER
+                    Component {
+                        id: mediaSection
+
+                        SectionCard {
+                            inset: 12
+
+                            CcMediaPlayer {
+                                Layout.fillWidth: true
+                                theme: center.theme
+                                media: ccNowPlaying
+                                hasTrack: center.ccHasTrack
+                                textColor: center.settings.popupTextColor
+                                mutedColor: center.settings.popupSecondaryTextColor
+                                trackColor: center.settings.mainTrackColor
+                                baseAccent: center.settings.accentColor
+                            }
+                        }
+                    }
+
                     Component {
                         id: notificationsSection
 
                         SectionCard {
-                            // The quiet empty state
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: center.settings.notificationsMinHeight
-                                visible: center.notifGroups.length === 0
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 8
-
-                                    Glyph {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: center.settings.icons.notifications
-                                        color: center.settings.popupTertiaryTextColor
-                                        font.pixelSize: 24
-                                    }
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: qsTr("You're all caught up")
-                                        color: center.settings.popupSecondaryTextColor
-                                        font: center.settings.popupSmallFont
-                                    }
-                                }
-                            }
-
                             Flickable {
                                 id: notifScroll
 
@@ -3121,6 +3044,9 @@ Item {
                                             property real dismissProgress: 0.0
                                             property real clearAllProgress: 0.0
                                             readonly property real activeProgress: Math.max(dismissProgress, clearAllProgress)
+                                            readonly property int itemCount: (modelData.items || []).length
+                                            readonly property bool hasMultiple: itemCount > 1
+                                            readonly property bool expanded: !hasMultiple || center.isNotifGroupExpanded(modelData.appId)
 
                                             Layout.fillWidth: true
                                             implicitHeight: Math.max(0, (groupColumn.implicitHeight + 16) * (1 - activeProgress))
@@ -3131,14 +3057,13 @@ Item {
                                             transform: Translate { x: appGroup.activeProgress * 36 }
 
                                             SequentialAnimation {
-                                                id: groupClearAllAnim
                                                 running: center.clearingAllNotifs && !appGroup.dismissing
                                                 PauseAnimation { duration: Math.min(appGroup.index, 4) * 35 }
                                                 NumberAnimation {
                                                     target: appGroup
                                                     property: "clearAllProgress"
                                                     to: 1.0
-                                                    duration: 180
+                                                    duration: ControlBus.ms(180)
                                                     easing.type: Easing.OutCubic
                                                 }
                                             }
@@ -3149,7 +3074,7 @@ Item {
                                                     target: appGroup
                                                     property: "dismissProgress"
                                                     to: 1.0
-                                                    duration: 180
+                                                    duration: ControlBus.ms(180)
                                                     easing.type: Easing.OutCubic
                                                 }
                                                 ScriptAction {
@@ -3182,13 +3107,59 @@ Item {
                                                         asynchronous: true
                                                     }
 
-                                                    Text {
+                                                    Item {
                                                         Layout.fillWidth: true
-                                                        text: appGroup.modelData.appName
-                                                        textFormat: Text.PlainText
-                                                        elide: Text.ElideRight
-                                                        color: center.settings.popupTextColor
-                                                        font: center.settings.popupSmallFont
+                                                        implicitHeight: Math.max(appHeaderRow.implicitHeight, 22)
+
+                                                        RowLayout {
+                                                            id: appHeaderRow
+                                                            anchors.fill: parent
+                                                            spacing: 6
+
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: appGroup.modelData.appName
+                                                                textFormat: Text.PlainText
+                                                                elide: Text.ElideRight
+                                                                color: center.settings.popupTextColor
+                                                                font: center.settings.popupSmallFont
+                                                            }
+
+                                                            Rectangle {
+                                                                visible: appGroup.hasMultiple
+                                                                implicitWidth: Math.max(18, countLabel.implicitWidth + 10)
+                                                                implicitHeight: 17
+                                                                radius: 8.5
+                                                                color: Qt.alpha(center.settings.accentColor, 0.18)
+
+                                                                Text {
+                                                                    id: countLabel
+                                                                    anchors.centerIn: parent
+                                                                    text: String(appGroup.itemCount)
+                                                                    color: center.settings.accentColor
+                                                                    font.family: center.theme.popup.font.family
+                                                                    font.pixelSize: ControlBus.fs(10)
+                                                                    font.weight: Font.DemiBold
+                                                                }
+                                                            }
+
+                                                            Text {
+                                                                visible: appGroup.hasMultiple
+                                                                text: "expand_more"
+                                                                font.family: center.theme.popup.iconFont.family
+                                                                font.pixelSize: 15
+                                                                color: center.settings.popupSecondaryTextColor
+                                                                rotation: appGroup.expanded ? 0 : -90
+                                                                Behavior on rotation { NumberAnimation { duration: ControlBus.ms(160); easing.type: Easing.OutCubic } }
+                                                            }
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            enabled: appGroup.hasMultiple
+                                                            cursorShape: appGroup.hasMultiple ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                            onClicked: center.toggleNotifGroup(appGroup.modelData.appId)
+                                                        }
                                                     }
 
                                                     IconButton {
@@ -3214,7 +3185,7 @@ Item {
                                                 }
 
                                                 Repeater {
-                                                    model: appGroup.modelData.items
+                                                    model: appGroup.expanded ? appGroup.modelData.items : appGroup.modelData.items.slice(0, 1)
 
                                                     delegate: Rectangle {
                                                         id: notifItem
@@ -3226,8 +3197,9 @@ Item {
                                                         Layout.fillWidth: true
                                                         implicitHeight: Math.max(0, (notifRow.implicitHeight + 12) * (1 - dismissProgress))
                                                         clip: true
-                                                        radius: 10
-                                                        color: notifHover.hovered ? center.settings.popupHoverColor : "transparent"
+                                                        radius: 16
+                                                        color: notifHover.hovered ? center.settings.controlHoverColor : center.settings.mainRaisedColor
+                                                        Behavior on color { ColorAnimation { duration: ControlBus.ms(180) } }
                                                         opacity: 1 - dismissProgress
                                                         transform: Translate { x: notifItem.dismissProgress * 28 }
 
@@ -3237,16 +3209,12 @@ Item {
                                                                 target: notifItem
                                                                 property: "dismissProgress"
                                                                 to: 1.0
-                                                                duration: 160
+                                                                duration: ControlBus.ms(160)
                                                                 easing.type: Easing.OutCubic
                                                             }
                                                             ScriptAction {
                                                                 script: notifCenter.dismiss(notifItem.modelData.id)
                                                             }
-                                                        }
-
-                                                        Behavior on color {
-                                                            ColorAnimation { duration: 150 }
                                                         }
 
                                                         RowLayout {
@@ -3338,6 +3306,30 @@ Item {
                                                         }
                                                     }
                                                 }
+
+                                                Rectangle {
+                                                    visible: appGroup.hasMultiple && !appGroup.expanded
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: 24
+                                                    radius: 8
+                                                    color: moreHover.hovered ? center.settings.popupHoverColor : Qt.alpha(center.settings.popupTextColor, 0.04)
+
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: qsTr("Show %1 more").arg(appGroup.itemCount - 1)
+                                                        color: center.settings.popupSecondaryTextColor
+                                                        font.family: center.theme.popup.font.family
+                                                        font.pixelSize: ControlBus.fs(11)
+                                                        font.weight: Font.Medium
+                                                    }
+
+                                                    HoverHandler { id: moreHover }
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: center.toggleNotifGroup(appGroup.modelData.appId)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -3370,44 +3362,23 @@ Item {
                 }
 
                 // The little dropdown menus the header and sliders raise
-                SourceMenu {
+                SbMenu {
                     id: screenMenu
-
-                    Instantiator {
-                        model: screenBrightness.displays
-
-                        delegate: SourceItem {
-                            required property int monitor
-                            required property string name
-                            required property string subtitle
-
-                            text: `${name} · ${subtitle}`
-                            current: center.brightnessScreen !== "" ? String(monitor) === center.brightnessScreen : monitor === screenBrightness.monitor
-                            onTriggered: center.brightnessScreen = monitor === screenBrightness.monitor ? "" : String(monitor)
-                        }
-
-                        onObjectAdded: (index, object) => screenMenu.insertItem(index, object as SourceItem)
-                        onObjectRemoved: (index, object) => screenMenu.removeItem(object as SourceItem)
-                    }
+                    theme: center.theme
+                    alignLeft: true
+                    menuWidth: 288
+                    onPicked: value => center.brightnessScreen = value === String(screenBrightness.monitor) ? "" : value
                 }
 
-                SourceMenu {
+                SbMenu {
                     id: speakerMenu
-
-                    Instantiator {
-                        model: speakers.devices
-
-                        delegate: SourceItem {
-                            required property var modelData
-
-                            text: modelData.name
-                            current: modelData.current
-                            onTriggered: speakers.setDevice(modelData.id)
-                        }
-
-                        onObjectAdded: (index, object) => speakerMenu.insertItem(index, object as SourceItem)
-                        onObjectRemoved: (index, object) => speakerMenu.removeItem(object as SourceItem)
-                    }
+                    theme: center.theme
+                    alignLeft: true
+                    menuWidth: 288
+                    actions: Array.from(speakers.devices || []).map((d, i) => ({
+                        value: String(i), label: d.name, icon: center.settings.icons.speakers, checked: d.current
+                    }))
+                    onPicked: value => speakers.setDevice(speakers.devices[Number(value)].id)
                 }
 
             }

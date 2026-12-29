@@ -16,10 +16,70 @@ Window {
     required property Theme theme
 
     property int currentPage: 0
-    readonly property int totalPages: 6
+    readonly property var steps: [
+        { title: qsTr("Welcome"), heading: qsTr("Welcome to %1").arg(ControlBus.projectName), sub: qsTr("Set up your bar in a few short steps. Every choice can be changed later in Settings.") },
+        { title: qsTr("Look"), heading: qsTr("Pick a look"), sub: qsTr("Set the colors, opacity and animation speed. Changes apply right away.") },
+        { title: qsTr("Widgets"), heading: qsTr("Choose your widgets"), sub: qsTr("Switch on what you want to use.") },
+        { title: qsTr("Weather & time"), heading: qsTr("Weather and time"), sub: qsTr("Tell us where you are and how you like to read the time.") },
+        { title: qsTr("Shortcuts"), heading: qsTr("Keyboard shortcuts"), sub: qsTr("Optional. You can skip this step. To change one, click it and press the new keys (with Ctrl, Alt, Shift or Win).") },
+        { title: qsTr("Finish"), heading: qsTr("You're all set"), sub: qsTr("Here is how to use your bar.") }
+    ]
+    readonly property int totalPages: steps.length
+
+    // Icons are hidden until their font is loaded, otherwise their names show as text
+    readonly property bool iconsReady: fontsStatus !== "done"
+        && ["installed", "checking"].indexOf(fontRecord("ms").status) >= 0
+    readonly property bool fontsReady: fontsStatus === "installed"
+
+    function goTo(page: int) {
+        currentPage = Math.max(0, Math.min(totalPages - 1, page))
+    }
     property bool closing: false
     property bool pendingMarkComplete: false
     property real animProgress: 0
+
+    readonly property var widgetList: [
+        { key: "workspacesHotkey", icon: "grid_view", name: qsTr("Workspaces"), desc: qsTr("Needs Komorebi/GlazeWM"), on: "ksEnabled" },
+        { key: "weatherHotkey", icon: "partly_cloudy_day", name: qsTr("Weather"), desc: qsTr("Conditions and forecast"), on: "weatherEnabled" },
+        { key: "clockHotkey", icon: "schedule", name: qsTr("Clock"), desc: qsTr("Time, date and calendar"), on: "clockEnabled" },
+        { key: "activeWindowHotkey", icon: "web_asset", name: qsTr("Active Window"), desc: qsTr("The focused app and its title"), on: "activeWindowEnabled" },
+        { key: "mediaHotkey", icon: "music_note", name: qsTr("Media"), desc: qsTr("Player and synced lyrics"), on: "mediaEnabled" },
+        { key: "systrayHotkey", icon: "apps", name: qsTr("System Tray"), desc: qsTr("Your tray icons"), on: "systrayEnabled" },
+        { key: "batteryHotkey", icon: "battery_full", name: qsTr("Battery"), desc: qsTr("Charge level and alerts"), on: "batteryEnabled" },
+        { key: "statusPillHotkey", icon: "wifi", name: qsTr("Connectivity"), desc: qsTr("Wi-Fi, Bluetooth and volume"), on: "controlCenterPillEnabled" },
+        { key: "wallpapersHotkey", icon: "wallpaper", name: qsTr("Wallpapers"), desc: qsTr("Gallery and transitions"), on: "wallpapersEnabled" },
+        { key: "controlCenterHotkey", icon: "tune", name: qsTr("Control Center"), desc: qsTr("Right-edge quick settings"), on: "controlCenterEnabled" },
+        { key: "notesTodoHotkey", icon: "sticky_note_2", name: qsTr("Notes & Todo"), desc: qsTr("Left-edge notes and tasks"), on: "notesTodoEnabled" },
+        { key: "performanceHotkey", icon: "monitoring", name: qsTr("Performance"), desc: qsTr("CPU, memory, network"), on: "performanceEnabled" },
+        { key: "hotCornersHotkey", icon: "ads_click", name: qsTr("Hot Corners"), desc: qsTr("Scroll screen corners"), on: "hotCornersEnabled" }
+    ]
+
+    function widgetOn(key: string): bool {
+        return (key in ControlBus.prefs ? ControlBus.prefs[key] : ControlBus[key]) === true
+    }
+    function setWidgetOn(key: string, on: bool): void {
+        if (key in ControlBus.prefs)
+            ControlBus.setPref(key, on)
+        else
+            ControlBus.setSetting(key, on)
+    }
+    function keyText(keys: string): string {
+        return String(keys).split("+").map(p => p.charAt(0).toUpperCase() + p.slice(1)).join("+")
+    }
+    function hotkeyProblem(): string {
+        const used = ({})
+        for (const w of widgetList) {
+            const keys = ControlBus[w.key]
+            if (!keys)
+                continue
+            if (used[keys])
+                return qsTr("%1 and %2 share a shortcut, so both will open.").arg(used[keys]).arg(w.name)
+            used[keys] = w.name
+            if (HotkeyHub.refused[w.key])
+                return qsTr("Windows or another app already uses the %1 shortcut. Pick another.").arg(w.name)
+        }
+        return ""
+    }
 
     // Weather search state
     property bool searchingCity: false
@@ -47,7 +107,6 @@ Window {
         ? fontsDirPath.replace(/[\\/]$/, "") + "/install-fonts.ps1"
         : ""
     property string fontsActiveFont: ""
-    property int fontsCompleted: 0
     readonly property int fontsTotal: 2
 
     function _setFontItemStatus(id, status, detail) {
@@ -106,6 +165,16 @@ Window {
         Qt.openUrlExternally("https://github.com/InioX/matugen/releases")
     }
 
+    // Frees the Search button if the city lookup never answers
+    Timer {
+        interval: 12000
+        running: win.searchingCity
+        onTriggered: {
+            win.searchingCity = false
+            win.searchError = qsTr("Unable to reach weather geocoding service.")
+        }
+    }
+
     Process {
         id: matugenCheckProc
         format: "text"
@@ -150,7 +219,6 @@ Window {
                 fontsMessage = detail
             } else if (status === "installed") {
                 const installedCount = fontItems.filter(entry => entry.status === "installed").length
-                fontsCompleted = installedCount
                 fontsProgress = installedCount / fontsTotal
                 fontsActiveFont = ""
             } else if (status === "error") {
@@ -183,7 +251,6 @@ Window {
         }
 
         if (event === "RESULT") {
-            fontsCompleted = parseInt(parts[1], 10) || 0
             return
         }
 
@@ -206,7 +273,6 @@ Window {
 
         const installedCount = fontItems.filter(item => item.status === "installed").length
         const failedNames = fontItems.filter(item => item.status !== "installed").map(item => item.name)
-        fontsCompleted = installedCount
         fontsActiveFont = ""
 
         if (installedCount === fontsTotal) {
@@ -233,7 +299,6 @@ Window {
         fontsMessage = qsTr("Preparing Google Sans and Material Symbols Rounded…")
         fontsLog = ""
         fontsProgress = 0
-        fontsCompleted = 0
         fontsActiveFont = ""
         _resetFontItems("pending", qsTr("Waiting"))
         appendFontLog(qsTr("Starting the official font installer…"))
@@ -276,14 +341,6 @@ Window {
         return fontsStatus === "installing" ? qsTr("Waiting…") : qsTr("Not checked")
     }
 
-    function fontStatusIcon(id) {
-        const status = fontRecord(id).status
-        if (status === "installed") return "check_circle"
-        if (status === "error") return "cancel"
-        if (status === "checking" || status === "downloading" || status === "installing") return "progress_activity"
-        return "radio_button_unchecked"
-    }
-
     function fontStatusColor(id) {
         const status = fontRecord(id).status
         if (status === "installed") return win.theme.colors.success
@@ -310,7 +367,6 @@ Window {
             }
 
             const installedCount = win.fontItems.filter(item => item.status === "installed").length
-            win.fontsCompleted = installedCount
             win.fontsProgress = installedCount / win.fontsTotal
 
             if (installedCount === win.fontsTotal) {
@@ -375,6 +431,7 @@ Window {
         if (!visible || closing)
             return
         closing = true
+        HotkeyHub.paused = false
         pendingMarkComplete = markComplete
         openAnim.stop()
         closeAnim.restart()
@@ -470,23 +527,33 @@ Window {
 
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
-    width: 680
-    height: 520
+    width: 780
+    height: 560
     readonly property var targetRect: ControlBus.resolveScreenRect(Screen)
     x: Math.round(targetRect.virtualX + (targetRect.width - width) / 2)
     y: Math.round(targetRect.virtualY + (targetRect.height - height) / 2)
-    title: qsTr("Welcome to YASB")
+    title: qsTr("Welcome to %1").arg(ControlBus.projectName)
 
-    readonly property var activeWidgets: [
-        { icon: "partly_cloudy_day", name: qsTr("Weather"), desc: qsTr("Local temperature, hover summary, 5-day forecast and inline city search.") },
-        { icon: "schedule", name: qsTr("Clock"), desc: qsTr("Time and date pill with hover card and click-to-open calendar.") },
-        { icon: "music_note", name: qsTr("Media"), desc: qsTr("Now-playing island with artwork, playback controls, visualizer and synced lyrics.") },
-        { icon: "battery_charging_full", name: qsTr("Battery"), desc: qsTr("Live battery percentage, charging pulse and compact ring popout.") },
-        { icon: "apps", name: qsTr("System Tray"), desc: qsTr("Pinned and overflow tray icons with drag-to-pin support.") },
-        { icon: "tune", name: qsTr("Control Center"), desc: qsTr("Wi-Fi, Bluetooth with device battery, audio, brightness, toggles and notifications.") },
-        { icon: "wallpaper", name: qsTr("Wallpapers (Alt+E)"), desc: qsTr("Interactive wallpaper gallery with automatic Material You accent extraction.") },
-        { icon: "touch_app", name: qsTr("Hot Corners"), desc: qsTr("Top-left scroll adjusts brightness; top-right scroll adjusts volume.") }
-    ]
+    component Label: Text {
+        textFormat: Text.PlainText
+        color: win.theme.colors.text
+        font.family: win.theme.popup.font.family
+        font.pixelSize: 13
+    }
+
+    component Hint: Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: win.theme.colors.textSecondary
+        font.pixelSize: 12
+    }
+
+    component Glyph: SbGlyph {
+        theme: win.theme
+        visible: win.iconsReady
+        color: win.theme.colors.accent
+        font.pixelSize: 20
+    }
 
     component WizardCard: Rectangle {
         radius: 14
@@ -502,28 +569,29 @@ Window {
         property bool enabledBtn: true
         signal clicked()
 
-        implicitWidth: Math.max(88, btnLabel.implicitWidth + 28)
-        implicitHeight: 34
+        implicitWidth: Math.max(96, btnLabel.implicitWidth + 32)
+        implicitHeight: 36
         radius: 10
         opacity: enabledBtn ? 1.0 : 0.45
         color: primary
             ? (btnMouse.pressed ? Qt.alpha(win.theme.colors.accent, 0.85) : btnMouse.containsMouse ? Qt.alpha(win.theme.colors.accent, 0.92) : win.theme.colors.accent)
             : (btnMouse.pressed ? win.theme.colors.controlPressed : btnMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.control)
-        border.width: primary ? 0 : 1
-        border.color: win.theme.colors.controlBorder
-        scale: btnMouse.pressed && enabledBtn ? 0.97 : 1.0
+        border.width: activeFocus ? 2 : primary ? 0 : 1
+        border.color: activeFocus ? win.theme.colors.text : win.theme.colors.controlBorder
+        activeFocusOnTab: enabledBtn
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: if (enabledBtn) btn.clicked()
+        Keys.onReturnPressed: if (enabledBtn) btn.clicked()
+        Keys.onSpacePressed: if (enabledBtn) btn.clicked()
 
         Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
-        Behavior on scale { NumberAnimation { duration: ControlBus.motionPressDuration; easing.type: Easing.OutCubic } }
 
-        Text {
+        Label {
             id: btnLabel
             anchors.centerIn: parent
             text: btn.text
-            textFormat: Text.PlainText
             color: btn.primary ? win.theme.colors.textOnAccent : win.theme.colors.text
-            font.family: win.theme.popup.font.family
-            font.pixelSize: 12
             font.weight: Font.DemiBold
         }
 
@@ -534,6 +602,107 @@ Window {
             hoverEnabled: true
             cursorShape: btn.enabledBtn ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: btn.clicked()
+        }
+    }
+
+    // A large pick-one tile
+    component ChoiceTile: Rectangle {
+        id: tile
+        property string icon
+        property string title
+        property string desc
+        property bool selected: false
+        signal clicked()
+
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.preferredWidth: 1
+        implicitHeight: tileColumn.implicitHeight + 28
+        radius: 14
+        color: selected ? win.theme.colors.selected : tileMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.card
+        border.width: selected || activeFocus ? 2 : 1
+        border.color: selected || activeFocus ? win.theme.colors.accent : win.theme.colors.cardBorder
+        activeFocusOnTab: true
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: title
+        Accessible.checked: selected
+        Accessible.onPressAction: tile.clicked()
+        Keys.onReturnPressed: tile.clicked()
+        Keys.onSpacePressed: tile.clicked()
+
+        ColumnLayout {
+            id: tileColumn
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 14
+            spacing: 6
+
+            Glyph { text: tile.icon; font.pixelSize: 24 }
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: tile.title; font.weight: Font.DemiBold }
+            Hint { text: tile.desc }
+        }
+
+        MouseArea {
+            id: tileMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tile.clicked()
+        }
+    }
+
+    // One "how to use it" line on the last step
+    component Tip: WizardCard {
+        id: tip
+        property string icon
+        property string title
+        property string desc
+
+        Layout.fillWidth: true
+        implicitHeight: tipRow.implicitHeight + 22
+
+        RowLayout {
+            id: tipRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 14
+            spacing: 12
+
+            Glyph { text: tip.icon }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Label { text: tip.title; font.weight: Font.DemiBold }
+                Hint { text: tip.desc }
+            }
+        }
+    }
+
+    // A scrolling step that fades in when it is current
+    component Page: Flickable {
+        id: page
+        required property int step
+        default property alias body: column.data
+
+        anchors.fill: parent
+        clip: true
+        contentWidth: width
+        contentHeight: column.implicitHeight + 8
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        visible: opacity > 0.01
+        enabled: win.currentPage === step
+        opacity: win.currentPage === step ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
+        onEnabledChanged: if (enabled) contentY = 0
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
+
+        ColumnLayout {
+            id: column
+            width: page.width - 10
+            spacing: 12
         }
     }
 
@@ -548,1444 +717,657 @@ Window {
         scale: 0.95 + 0.05 * win.animProgress
         transformOrigin: Item.Center
 
-        Behavior on color { ColorAnimation { duration: 240 } }
+        Behavior on color { ColorAnimation { duration: ControlBus.ms(240) } }
 
-        // Draggable header
+        // Step list
         Item {
-            id: dragHeader
+            id: sidebar
             anchors.top: parent.top
+            anchors.bottom: parent.bottom
             anchors.left: parent.left
-            anchors.right: parent.right
-            height: 46
+            width: 200
 
             DragHandler {
                 target: null
                 onActiveChanged: if (active) win.startSystemMove()
             }
 
-            RowLayout {
+            ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 14
+                anchors.margins: 14
+                spacing: 4
 
-                Text {
+                Label {
+                    Layout.leftMargin: 8
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 14
                     text: ControlBus.projectName
-                    textFormat: Text.PlainText
-                    color: win.theme.colors.textSecondary
-                    font.family: win.theme.popup.font.family
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
                 }
 
-                Item { Layout.fillWidth: true }
+                Repeater {
+                    model: win.steps
+                    delegate: Rectangle {
+                        id: stepRow
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: index === win.currentPage
+                        readonly property bool passed: index < win.currentPage
 
-                // Skip button (pages 0..4)
-                Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        radius: 10
+                        color: current ? win.theme.colors.selected : stepMouse.containsMouse ? win.theme.colors.hover : "transparent"
+                        border.width: activeFocus ? 1 : 0
+                        border.color: win.theme.colors.accent
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Step %1: %2").arg(index + 1).arg(modelData.title)
+                        Accessible.onPressAction: win.goTo(index)
+                        Keys.onReturnPressed: win.goTo(index)
+                        Keys.onSpacePressed: win.goTo(index)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 10
+
+                            Rectangle {
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                radius: 11
+                                color: stepRow.current || stepRow.passed ? win.theme.colors.accent : "transparent"
+                                border.width: 1
+                                border.color: stepRow.current || stepRow.passed ? win.theme.colors.accent : win.theme.colors.controlBorder
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: stepRow.passed ? "✓" : stepRow.index + 1
+                                    color: stepRow.current || stepRow.passed ? win.theme.colors.textOnAccent : win.theme.colors.textSecondary
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: stepRow.modelData.title
+                                color: stepRow.current ? win.theme.colors.text : win.theme.colors.textSecondary
+                                font.weight: stepRow.current ? Font.DemiBold : Font.Normal
+                            }
+                        }
+
+                        MouseArea {
+                            id: stepMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.goTo(stepRow.index)
+                        }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                ActionButton {
+                    Layout.fillWidth: true
                     visible: win.currentPage < win.totalPages - 1
-                    implicitWidth: skipLbl.implicitWidth + 16
-                    implicitHeight: 26
-                    radius: 8
-                    color: skipMouse.containsMouse ? win.theme.colors.hover : "transparent"
-
-                    Text {
-                        id: skipLbl
-                        anchors.centerIn: parent
-                        text: qsTr("Skip")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.textSecondary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                    }
-
-                    MouseArea {
-                        id: skipMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.closeWizard(true)
-                    }
-                }
-
-                // Close button
-                Rectangle {
-                    implicitWidth: 26
-                    implicitHeight: 26
-                    radius: 13
-                    color: closeMouse.containsMouse ? win.theme.colors.hover : "transparent"
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "close"
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.textSecondary
-                        font.family: win.theme.popup.iconFont.family
-                        font.pixelSize: 16
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.closeWizard(true)
-                    }
+                    text: qsTr("Skip setup")
+                    onClicked: win.closeWizard(true)
                 }
             }
         }
 
-        // Page container
+        Rectangle {
+            anchors.left: sidebar.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.topMargin: 14
+            anchors.bottomMargin: 14
+            width: 1
+            color: win.theme.colors.divider
+        }
+
+        // Heading of the current step
         Item {
-            id: pageContainer
+            id: dragHeader
+            anchors.top: parent.top
+            anchors.left: sidebar.right
+            anchors.right: parent.right
+            height: headerColumn.implicitHeight + 34
+
+            DragHandler {
+                target: null
+                onActiveChanged: if (active) win.startSystemMove()
+            }
+
+            ColumnLayout {
+                id: headerColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 28
+                anchors.rightMargin: 54
+                anchors.topMargin: 20
+                spacing: 4
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: win.steps[win.currentPage].heading
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                }
+                Hint { text: win.steps[win.currentPage].sub }
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 14
+                width: 28
+                height: 28
+                radius: 14
+                color: closeMouse.containsMouse ? win.theme.colors.hover : "transparent"
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Close")
+                Accessible.onPressAction: win.closeWizard(true)
+
+                // A plain character, so it shows even before the icon font is installed
+                Label {
+                    anchors.centerIn: parent
+                    text: "✕"
+                    color: win.theme.colors.textSecondary
+                }
+
+                MouseArea {
+                    id: closeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: win.closeWizard(true)
+                }
+            }
+        }
+
+        Item {
             anchors.top: dragHeader.bottom
-            anchors.left: parent.left
+            anchors.left: sidebar.right
             anchors.right: parent.right
             anchors.bottom: footerBar.top
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            clip: true
+            anchors.leftMargin: 28
+            anchors.rightMargin: 18
 
-            // PAGE 0: WELCOME
-            Item {
-                id: welcomePage
-                anchors.fill: parent
-                visible: opacity > 0.01
-                opacity: win.currentPage === 0 ? 1 : 0
-                x: win.currentPage === 0 ? 0 : -24
-                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
+            // STEP 1: WELCOME AND FONTS
+            Page {
+                step: 0
 
-                Flickable {
-                    id: welcomeFlickable
-                    anchors.fill: parent
-                    clip: true
-                    contentWidth: width
-                    contentHeight: Math.max(height, welcomeContent.y + welcomeContent.implicitHeight + 14)
-                    boundsBehavior: Flickable.StopAtBounds
-                    flickableDirection: Flickable.VerticalFlick
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
-                        width: 6
-                    }
+                WizardCard {
+                    Layout.fillWidth: true
+                    implicitHeight: fontsColumn.implicitHeight + 32
 
                     ColumnLayout {
-                        id: welcomeContent
-                        x: 0
-                        y: Math.max(10, (welcomeFlickable.height - implicitHeight) / 2)
-                        width: welcomeFlickable.width
-                        spacing: 18
+                        id: fontsColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 16
+                        spacing: 10
 
-                    Column {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            text: qsTr("Welcome to %1").arg(ControlBus.projectName)
-                            textFormat: Text.PlainText
-                            color: win.theme.colors.text
-                            font.family: win.theme.popup.font.family
-                            font.pixelSize: 26
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: win.fontsReady ? qsTr("✓  Your fonts are ready")
+                                : win.fontsStatus === "done" ? qsTr("✓  Fonts installed")
+                                : win.fontsStatus === "checking" ? qsTr("Checking your fonts…")
+                                : qsTr("First, install two free fonts")
+                            color: win.fontsReady || win.fontsStatus === "done" ? win.theme.colors.success : win.theme.colors.text
+                            font.pixelSize: 15
                             font.weight: Font.DemiBold
                         }
 
-                        Text {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            text: qsTr("A customizable desktop bar with helpful widgets, quick controls, and a look that suits you.")
-                            textFormat: Text.PlainText
-                            color: win.theme.colors.textSecondary
-                            font.family: win.theme.popup.font.family
-                            font.pixelSize: 13
+                        Hint {
+                            text: win.fontsReady ? qsTr("Nothing to do here. Select Next to continue.")
+                                : win.fontsStatus === "done" ? qsTr("Restart YASB to see the new text and icons. You can finish setup first.")
+                                : qsTr("The bar needs them to show text and icons correctly. No administrator access is needed.")
+                        }
+
+                        Repeater {
+                            model: win.fontsReady ? [] : win.fontItems
+                            delegate: RowLayout {
+                                id: fontRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label { Layout.fillWidth: true; text: fontRow.modelData.name }
+                                Label { text: win.fontStatusText(fontRow.modelData.id); color: win.fontStatusColor(fontRow.modelData.id); font.pixelSize: 12 }
+                                Label {
+                                    text: qsTr("About ↗")
+                                    color: win.theme.colors.accent
+                                    font.pixelSize: 12
+                                    Layout.leftMargin: 8
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: fontRow.modelData.id === "gs" ? win.openOfficialFonts() : win.openMaterialSymbolsSource()
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            visible: win.fontsStatus === "installing"
+                            implicitHeight: 6
+                            radius: 3
+                            color: Qt.alpha(win.theme.colors.accent, 0.18)
+
+                            Rectangle {
+                                width: parent.width * Math.max(0.03, Math.min(1, win.fontsProgress))
+                                height: parent.height
+                                radius: 3
+                                color: win.theme.colors.accent
+                                Behavior on width { NumberAnimation { duration: ControlBus.ms(240); easing.type: Easing.OutCubic } }
+                            }
+                        }
+
+                        Hint {
+                            visible: win.fontsStatus === "installing" || win.fontsStatus === "error"
+                            text: win.fontsMessage
+                        }
+
+                        ActionButton {
+                            visible: !win.fontsReady && win.fontsStatus !== "done" && win.fontsStatus !== "checking"
+                            primary: true
+                            enabledBtn: win.fontsStatus !== "installing" && win.fontsScriptPath !== ""
+                            text: win.fontsStatus === "installing" ? qsTr("Installing…")
+                                : win.fontsStatus === "error" ? qsTr("Try again")
+                                : qsTr("Install fonts")
+                            onClicked: win.installFontsAuto()
+                        }
+
+                        // The log only matters when something went wrong
+                        Hint {
+                            visible: win.fontsStatus === "error" && win.fontsLog !== ""
+                            text: win.fontsLog
+                            wrapMode: Text.WrapAnywhere
+                            color: win.theme.colors.textTertiary
+                            font.pixelSize: 10
                         }
                     }
+                }
+            }
 
-                    // Mini Bar Preview
-                    WizardCard {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 110
+            // STEP 2: LOOK
+            Page {
+                step: 1
 
-                        Column {
-                            anchors.centerIn: parent
-                            width: parent.width - 32
-                            spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
 
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: qsTr("Bar Preview")
-                                textFormat: Text.PlainText
-                                color: win.theme.colors.textTertiary
-                                font.family: win.theme.popup.font.family
-                                font.pixelSize: 11
-                            }
+                    Repeater {
+                        model: [
+                            { id: "wallpaper", icon: "palette", title: qsTr("Match wallpaper"), desc: qsTr("Colors follow your desktop picture.") },
+                            { id: "dark", icon: "dark_mode", title: qsTr("Dark"), desc: qsTr("Dark background, light text.") },
+                            { id: "light", icon: "light_mode", title: qsTr("Light"), desc: qsTr("Light background, dark text.") }
+                        ]
+                        delegate: ChoiceTile {
+                            required property var modelData
+                            icon: modelData.icon
+                            title: modelData.title
+                            desc: modelData.desc
+                            selected: ControlBus.themeMode === modelData.id
+                            onClicked: ControlBus.setSetting("themeMode", modelData.id)
+                        }
+                    }
+                }
+
+                // Only shown when the chosen look needs the extra tool
+                WizardCard {
+                    Layout.fillWidth: true
+                    visible: ControlBus.themeMode === "wallpaper" && win.matugenStatus === "missing"
+                    implicitHeight: matugenColumn.implicitHeight + 28
+
+                    ColumnLayout {
+                        id: matugenColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 14
+                        spacing: 8
+
+                        Label { text: qsTr("One extra step for Match wallpaper"); font.weight: Font.DemiBold }
+                        Hint { text: qsTr("Download the free tool Matugen and put matugen.exe in the matugen folder inside SimplyBar. Or choose Dark or Light, which need nothing extra.") }
+
+                        RowLayout {
+                            spacing: 8
+                            ActionButton { text: qsTr("Get Matugen"); onClicked: win.openMatugenReleases() }
+                            ActionButton { text: qsTr("Check again"); onClicked: win.checkMatugenInstalled() }
+                        }
+                    }
+                }
+
+                Label { Layout.topMargin: 6; text: qsTr("Accent color"); font.pixelSize: 15; font.weight: Font.DemiBold }
+                Hint { text: qsTr("Auto follows your wallpaper or Windows accent. Or type a hex code or pick your own color.") }
+
+                SbAccentPicker {
+                    theme: win.theme
+                    value: ControlBus.customAccent
+                    onPicked: hex => ControlBus.setSetting("customAccent", hex)
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    Label { Layout.fillWidth: true; text: qsTr("Bar and popup opacity"); font.pixelSize: 15; font.weight: Font.DemiBold }
+                    Label { text: Math.round(ControlBus.surfaceOpacity * 100) + "%"; color: win.theme.colors.textSecondary; font.pixelSize: 12 }
+                }
+
+                SbSlider {
+                    theme: win.theme
+                    format: v => Math.round(v * 100) + "%"
+                    Layout.fillWidth: true
+                    from: 0.45
+                    to: 0.95
+                    stepSize: 0.05
+                    value: ControlBus.surfaceOpacity
+                    onMoved: v => ControlBus.setSetting("surfaceOpacity", v)
+                }
+
+                SbPrefRows {
+                    Layout.topMargin: 6
+                    theme: win.theme
+                    rows: [{ key: "motionScale", label: qsTr("Animation speed"),
+                        hint: ControlBus.prefs.reduceMotion ? qsTr("Reduce motion is on in Settings, so animations are off.") : qsTr("How quickly things open and move."),
+                        choices: [{ value: 0.6, label: qsTr("Fast") }, { value: 1.0, label: qsTr("Normal") }, { value: 1.35, label: qsTr("Relaxed") }] }]
+                }
+            }
+
+            // STEP 3: WIDGETS
+            Page {
+                step: 2
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 6
+
+                    Repeater {
+                        model: win.widgetList
+                        delegate: WizardCard {
+                            id: cell
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            implicitHeight: 50
 
                             RowLayout {
-                                width: parent.width
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
                                 spacing: 8
 
-                                // Left island
-                                Rectangle {
-                                    height: 34
-                                    implicitWidth: leftPrev.implicitWidth + 20
-                                    radius: 17
-                                    color: win.theme.popup.background
-                                    border.width: 1
-                                    border.color: win.theme.colors.border
-
-                                    Row {
-                                        id: leftPrev
-                                        anchors.centerIn: parent
-                                        spacing: 10
-
-                                        Text {
-                                            text: "partly_cloudy_day"
-                                            color: win.theme.colors.accent
-                                            font.family: win.theme.popup.iconFont.family
-                                            font.pixelSize: 15
-                                        }
-                                        Text {
-                                            text: "22°"
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 12
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Text {
-                                            text: "12:30 PM"
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 12
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
+                                Glyph { text: cell.modelData.icon; font.pixelSize: 18 }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Label { Layout.fillWidth: true; elide: Text.ElideRight; text: cell.modelData.name; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                    Hint { wrapMode: Text.NoWrap; elide: Text.ElideRight; text: cell.modelData.desc; font.pixelSize: 11 }
                                 }
-
-                                Item { Layout.fillWidth: true }
-
-                                // Center island
-                                Rectangle {
-                                    height: 34
-                                    implicitWidth: centerPrev.implicitWidth + 22
-                                    radius: 17
-                                    color: win.theme.popup.background
-                                    border.width: 1
-                                    border.color: win.theme.colors.border
-
-                                    Row {
-                                        id: centerPrev
-                                        anchors.centerIn: parent
-                                        spacing: 8
-
-                                        Rectangle {
-                                            width: 18; height: 18; radius: 9
-                                            color: win.theme.colors.accent
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "music_note"
-                                                color: win.theme.colors.textOnAccent
-                                                font.family: win.theme.popup.iconFont.family
-                                                font.pixelSize: 12
-                                            }
-                                        }
-                                        Text {
-                                            text: qsTr("Now Playing")
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 12
-                                        }
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                // Right island
-                                Rectangle {
-                                    height: 34
-                                    implicitWidth: rightPrev.implicitWidth + 20
-                                    radius: 17
-                                    color: win.theme.popup.background
-                                    border.width: 1
-                                    border.color: win.theme.colors.border
-
-                                    Row {
-                                        id: rightPrev
-                                        anchors.centerIn: parent
-                                        spacing: 8
-
-                                        Text {
-                                            text: "battery_full"
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.iconFont.family
-                                            font.pixelSize: 15
-                                        }
-                                        Text {
-                                            text: "wifi"
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.iconFont.family
-                                            font.pixelSize: 15
-                                        }
-                                        Text {
-                                            text: "bluetooth"
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.iconFont.family
-                                            font.pixelSize: 15
-                                        }
-                                        Text {
-                                            text: "volume_up"
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.iconFont.family
-                                            font.pixelSize: 15
-                                        }
+                                SbPillSwitch {
+                                    theme: win.theme
+                                    checked: win.widgetOn(cell.modelData.on)
+                                    Accessible.name: cell.modelData.name
+                                    onToggled: {
+                                        win.setWidgetOn(cell.modelData.on, checked)
+                                        checked = Qt.binding(() => win.widgetOn(cell.modelData.on))
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // STEP 4: WEATHER AND TIME
+            Page {
+                step: 3
+
+                Label { text: qsTr("Your city"); font.weight: Font.DemiBold }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        radius: 10
+                        color: win.theme.colors.control
+                        border.width: 1
+                        border.color: cityInput.activeFocus ? win.theme.colors.accent : win.theme.colors.controlBorder
+
+                        TextField {
+                            id: cityInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            background: null
+                            placeholderText: qsTr("Type a city name, e.g. London")
+                            placeholderTextColor: win.theme.colors.textTertiary
+                            color: win.theme.colors.text
+                            font.family: win.theme.popup.font.family
+                            font.pixelSize: 13
+                            onAccepted: win.searchCity(text)
                         }
                     }
 
                     ActionButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Get Started")
-                        primary: true
-                        onClicked: win.currentPage = 1
-                    }
+                        text: win.searchingCity ? qsTr("Searching…") : qsTr("Search")
+                        enabledBtn: !win.searchingCity
+                        onClicked: win.searchCity(cityInput.text)
                     }
                 }
-            }
 
-            // PAGE 1: UNDERSTANDING THE BAR
-            Item {
-                anchors.fill: parent
-                visible: opacity > 0.01
-                opacity: win.currentPage === 1 ? 1 : 0
-                x: win.currentPage === 1 ? 0 : (win.currentPage < 1 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 12
-
-                    Text {
-                        text: qsTr("Understanding the Bar")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 20
-                        font.weight: Font.DemiBold
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Every interaction below is built into your desktop bar:")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.textSecondary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                    }
-
-                    GridLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        columns: 2
-                        columnSpacing: 10
-                        rowSpacing: 10
-
-                        // Left Hot Corner
-                        WizardCard {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 6
-
-                                RowLayout {
-                                    spacing: 8
-                                    Text {
-                                        text: "brightness_6"
-                                        color: win.theme.colors.accent
-                                        font.family: win.theme.popup.iconFont.family
-                                        font.pixelSize: 18
-                                    }
-                                    Text {
-                                        text: qsTr("Left Hot Corner")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("Move your pointer to the top-left corner of the screen and scroll the mouse wheel to adjust display brightness.")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-
-                        // Right Hot Corner
-                        WizardCard {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 6
-
-                                RowLayout {
-                                    spacing: 8
-                                    Text {
-                                        text: "volume_up"
-                                        color: win.theme.colors.accent
-                                        font.family: win.theme.popup.iconFont.family
-                                        font.pixelSize: 18
-                                    }
-                                    Text {
-                                        text: qsTr("Right Hot Corner")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("Move your pointer to the top-right corner of the screen and scroll the mouse wheel to adjust system volume.")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-
-                        // Side Control Panel
-                        WizardCard {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 6
-
-                                RowLayout {
-                                    spacing: 8
-                                    Text {
-                                        text: "side_navigation"
-                                        color: win.theme.colors.accent
-                                        font.family: win.theme.popup.iconFont.family
-                                        font.pixelSize: 18
-                                    }
-                                    Text {
-                                        text: qsTr("Side Control Panel")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("Click the connectivity pill on the bar, hover the right screen edge, or press Alt+Shift+C to open Wi-Fi, Bluetooth, sliders, toggles, and notifications.")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-
-                        // Hover & Click Popups
-                        WizardCard {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 6
-
-                                RowLayout {
-                                    spacing: 8
-                                    Text {
-                                        text: "ads_click"
-                                        color: win.theme.colors.accent
-                                        font.family: win.theme.popup.iconFont.family
-                                        font.pixelSize: 18
-                                    }
-                                    Text {
-                                        text: qsTr("Hover & Click Popups")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("Hover over Weather, Clock, Media, Battery, or Connectivity for a quick card. Click Clock for the calendar, Weather for forecast & city search, Media to play/pause, or press Alt+E for Wallpapers.")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-                    }
+                Hint {
+                    visible: win.searchError !== ""
+                    text: win.searchError
+                    color: win.theme.colors.warning
                 }
-            }
 
-            // PAGE 2: WIDGETS
-            Item {
-                anchors.fill: parent
-                visible: opacity > 0.01
-                opacity: win.currentPage === 2 ? 1 : 0
-                x: win.currentPage === 2 ? 0 : (win.currentPage < 2 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 10
-
-                    Text {
-                        text: qsTr("Included Widgets")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 20
-                        font.weight: Font.DemiBold
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("All widgets can be customized or toggled later in Settings.")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.textSecondary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                    }
-
-                    Flickable {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        contentWidth: width
-                        contentHeight: widgetGrid.implicitHeight
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        GridLayout {
-                            id: widgetGrid
-                            width: parent.width
-                            columns: 2
-                            columnSpacing: 10
-                            rowSpacing: 8
-
-                            Repeater {
-                                model: win.activeWidgets
-
-                                delegate: WizardCard {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    implicitHeight: 72
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 10
-
-                                        Rectangle {
-                                            Layout.preferredWidth: 34
-                                            Layout.preferredHeight: 34
-                                            radius: 17
-                                            color: Qt.alpha(win.theme.colors.accent, 0.16)
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: modelData.icon
-                                                color: win.theme.colors.accent
-                                                font.family: win.theme.popup.iconFont.family
-                                                font.pixelSize: 18
-                                            }
-                                        }
-
-                                        Column {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-
-                                            Text {
-                                                width: parent.width
-                                                text: modelData.name
-                                                elide: Text.ElideRight
-                                                color: win.theme.colors.text
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 12
-                                                font.weight: Font.DemiBold
-                                            }
-
-                                            Text {
-                                                width: parent.width
-                                                text: modelData.desc
-                                                wrapMode: Text.WordWrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                                color: win.theme.colors.textSecondary
-                                                font.family: win.theme.popup.font.family
-                                                font.pixelSize: 11
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Hint {
+                    visible: win.searchResults.length > 0
+                    text: qsTr("Select your city from the list:")
                 }
-            }
 
-            // PAGE 3: WEATHER SETUP
-            Item {
-                anchors.fill: parent
-                visible: opacity > 0.01
-                opacity: win.currentPage === 3 ? 1 : 0
-                x: win.currentPage === 3 ? 0 : (win.currentPage < 3 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 12
-
-                    Text {
-                        text: qsTr("Weather Setup")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 20
-                        font.weight: Font.DemiBold
-                    }
-
-                    Text {
+                Repeater {
+                    model: win.searchResults
+                    delegate: Rectangle {
+                        id: result
+                        required property var modelData
+                        readonly property bool selected: ControlBus.weatherCity === modelData.label
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Enter your city to see local weather. You can change it anytime from the Weather widget.")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.textSecondary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 36
-                            radius: 10
-                            color: win.theme.colors.control
-                            border.width: 1
-                            border.color: cityInput.activeFocus ? win.theme.colors.accent : win.theme.colors.controlBorder
-
-                            TextField {
-                                id: cityInput
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                background: null
-                                placeholderText: qsTr("Search city (e.g. London, Tokyo, New York)")
-                                placeholderTextColor: win.theme.colors.textTertiary
-                                color: win.theme.colors.text
-                                font.family: win.theme.popup.font.family
-                                font.pixelSize: 13
-                                onAccepted: win.searchCity(text)
-                            }
-                        }
-
-                        ActionButton {
-                            text: win.searchingCity ? qsTr("Searching…") : qsTr("Search")
-                            primary: true
-                            enabledBtn: !win.searchingCity
-                            onClicked: win.searchCity(cityInput.text)
-                        }
-                    }
-
-                    Text {
-                        visible: ControlBus.weatherCity !== ""
-                        text: qsTr("Selected city: %1").arg(ControlBus.weatherCity)
-                        color: win.theme.colors.accent
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
-
-                    Text {
-                        visible: win.searchError !== ""
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: win.searchError
-                        color: win.theme.colors.warning
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 12
-                    }
-
-                    ListView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 6
-                        model: win.searchResults
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: ListView.view.width
-                            height: 42
-                            radius: 10
-                            color: ControlBus.weatherCity === modelData.label
-                                ? win.theme.colors.selected
-                                : (resMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.card)
-                            border.width: 1
-                            border.color: ControlBus.weatherCity === modelData.label
-                                ? win.theme.colors.accent
-                                : win.theme.colors.cardBorder
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                spacing: 8
-
-                                Text {
-                                    text: "location_on"
-                                    color: win.theme.colors.accent
-                                    font.family: win.theme.popup.iconFont.family
-                                    font.pixelSize: 16
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.label
-                                    elide: Text.ElideRight
-                                    color: win.theme.colors.text
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 13
-                                }
-
-                                Text {
-                                    visible: ControlBus.weatherCity === modelData.label
-                                    text: "check"
-                                    color: win.theme.colors.accent
-                                    font.family: win.theme.popup.iconFont.family
-                                    font.pixelSize: 16
-                                }
-                            }
-
-                            MouseArea {
-                                id: resMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    ControlBus.setWeatherLocation(modelData.label, modelData.lat, modelData.lon)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // PAGE 4: APPEARANCE & DEPENDENCIES
-            Item {
-                anchors.fill: parent
-                visible: opacity > 0.01
-                opacity: win.currentPage === 4 ? 1 : 0
-                x: win.currentPage === 4 ? 0 : (win.currentPage < 4 ? 24 : -24)
-                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-
-                Flickable {
-                    id: appearanceFlickable
-                    anchors.fill: parent
-                    clip: true
-                    contentWidth: width
-                    contentHeight: Math.max(height, appearanceContent.implicitHeight + 16)
-                    boundsBehavior: Flickable.StopAtBounds
-                    flickableDirection: Flickable.VerticalFlick
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
-                        width: 6
-                    }
-
-                    ColumnLayout {
-                        id: appearanceContent
-                        x: 0
-                        y: 0
-                        width: appearanceFlickable.width
-                        spacing: 12
-
-                    Text {
-                        text: qsTr("Appearance & Dependencies")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 20
-                        font.weight: Font.DemiBold
-                    }
-
-                    // Required typography and icon fonts
-                    WizardCard {
-                        Layout.fillWidth: true
-                        implicitHeight: fontsSetupColumn.implicitHeight + 24
-
-                        ColumnLayout {
-                            id: fontsSetupColumn
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 12
-                            spacing: 10
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 3
-
-                                Text {
-                                    text: qsTr("Typography & Icon Fonts")
-                                    color: win.theme.colors.text
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("These two fonts are required for SimplyBar’s intended typography and icons. They are installed for your Windows user only; administrator access is not required.")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 11
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: win.theme.colors.divider
-                            }
-
-                            // Google Sans status
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Text {
-                                    text: win.fontStatusIcon("gs")
-                                    color: win.fontStatusColor("gs")
-                                    font.family: win.theme.popup.iconFont.family
-                                    font.pixelSize: 18
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Text {
-                                        text: qsTr("Google Sans")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        text: qsTr("Used for SimplyBar interface typography.")
-                                        color: win.theme.colors.textSecondary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 10
-                                    }
-
-                                    Text {
-                                        text: qsTr("Font details ↗")
-                                        color: win.theme.colors.accent
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 10
-                                        font.underline: true
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.openOfficialFonts()
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    text: win.fontStatusText("gs")
-                                    color: win.fontStatusColor("gs")
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
-                                    horizontalAlignment: Text.AlignRight
-                                    Layout.maximumWidth: 130
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: win.theme.colors.divider
-                            }
-
-                            // Material Symbols Rounded status
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Text {
-                                    text: win.fontStatusIcon("ms")
-                                    color: win.fontStatusColor("ms")
-                                    font.family: win.theme.popup.iconFont.family
-                                    font.pixelSize: 18
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Text {
-                                        text: qsTr("Material Symbols Rounded")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        text: qsTr("Provides the rounded icons used throughout the bar and widgets.")
-                                        color: win.theme.colors.textSecondary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 10
-                                    }
-
-                                    Text {
-                                        text: qsTr("Font details ↗")
-                                        color: win.theme.colors.accent
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 10
-                                        font.underline: true
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.openMaterialSymbolsSource()
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    text: win.fontStatusText("ms")
-                                    color: win.fontStatusColor("ms")
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
-                                    horizontalAlignment: Text.AlignRight
-                                    Layout.maximumWidth: 130
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 1
-                                color: win.theme.colors.divider
-                            }
-
-                            // One dedicated action row keeps the install button clear of font details.
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    text: qsTr("%1 of %2 fonts installed").arg(win.fontsCompleted).arg(win.fontsTotal)
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 10
-                                }
-
-                                ActionButton {
-                                    primary: true
-                                    text: win.fontsStatus === "installing" ? qsTr("Installing…")
-                                        : win.fontsStatus === "error" ? qsTr("Retry installation")
-                                        : win.fontsStatus === "installed" || win.fontsStatus === "done" ? qsTr("Check again")
-                                        : qsTr("Install fonts")
-                                    enabledBtn: win.fontsStatus !== "installing" && win.fontsStatus !== "checking" && win.fontsScriptPath !== ""
-                                    onClicked: {
-                                        if (win.fontsStatus === "installed" || win.fontsStatus === "done")
-                                            win.checkFontsInstalled()
-                                        else
-                                            win.installFontsAuto()
-                                    }
-                                }
-                            }
-
-                            // Download progress appears only while the installer is running.
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                visible: win.fontsStatus === "installing"
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 6
-                                    radius: 3
-                                    color: Qt.alpha(win.theme.colors.accent, 0.18)
-
-                                    Rectangle {
-                                        width: parent.width * Math.max(0.03, Math.min(1, win.fontsProgress))
-                                        height: parent.height
-                                        radius: 3
-                                        color: win.theme.colors.accent
-                                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: win.fontsMessage
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 10
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-
-                            // Logs remain part of the page's scrollable content.
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                visible: win.fontsLog !== ""
-
-                                Text {
-                                    text: qsTr("Installation log")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Text {
-                                    id: fontLogText
-                                    Layout.fillWidth: true
-                                    text: win.fontsLog
-                                    wrapMode: Text.WrapAnywhere
-                                    color: win.theme.colors.textTertiary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 9
-                                    textFormat: Text.PlainText
-                                }
-                            }
-                        }
-                    }
-
-                    // Optional Wallpaper Accent helper, grouped with the font dependency above.
-                    // Matugen is optional and is not bundled with SimplyBar.
-                    WizardCard {
-                        Layout.fillWidth: true
-                        implicitHeight: matugenColumn.implicitHeight + 20
-
-                        ColumnLayout {
-                            id: matugenColumn
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 10
-                            spacing: 8
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-
-                                Text {
-                                    text: win.matugenStatus === "installed" ? "check_circle" : "info"
-                                    color: win.matugenStatus === "installed" ? win.theme.colors.success : win.theme.colors.accent
-                                    font.family: win.theme.popup.iconFont.family
-                                    font.pixelSize: 18
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Text {
-                                        text: qsTr("Matugen · Optional")
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        text: win.matugenStatus === "checking"
-                                            ? qsTr("Checking for Matugen…")
-                                            : win.matugenStatus === "installed"
-                                                ? qsTr("Matugen was detected. Wallpaper Accent is ready to use.")
-                                                : qsTr("Matugen is optional. To use Wallpaper Accent, add matugen.exe to SimplyBar’s matugen folder. Dark and Light themes work without it.")
-                                        color: win.theme.colors.textSecondary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 10
-                                    }
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Item { Layout.fillWidth: true }
-                                ActionButton {
-                                    visible: win.matugenStatus === "missing"
-                                    text: qsTr("Get Matugen")
-                                    onClicked: win.openMatugenReleases()
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: qsTr("Theme")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 14
-                        font.weight: Font.DemiBold
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        Repeater {
-                            model: [
-                                { id: "wallpaper", icon: "palette", title: qsTr("Wallpaper Accent"), desc: qsTr("Derives accent & surface tint from your wallpaper (requires Matugen).") },
-                                { id: "dark", icon: "dark_mode", title: qsTr("Dark"), desc: qsTr("Deep neutral dark surfaces with consistent contrast.") },
-                                { id: "light", icon: "light_mode", title: qsTr("Light"), desc: qsTr("Crisp light surfaces and dark text.") }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool selected: ControlBus.themeMode === modelData.id
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 118
-                                radius: 14
-                                color: selected ? win.theme.colors.selected : (tmMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.card)
-                                border.width: selected ? 1.5 : 1
-                                border.color: selected ? win.theme.colors.accent : win.theme.colors.cardBorder
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 6
-
-                                    Text {
-                                        text: modelData.icon
-                                        color: selected ? win.theme.colors.accent : win.theme.colors.text
-                                        font.family: win.theme.popup.iconFont.family
-                                        font.pixelSize: 22
-                                    }
-
-                                    Text {
-                                        text: modelData.title
-                                        color: win.theme.colors.text
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.WordWrap
-                                        text: modelData.desc
-                                        color: win.theme.colors.textSecondary
-                                        font.family: win.theme.popup.font.family
-                                        font.pixelSize: 11
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: tmMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ControlBus.setSetting("themeMode", modelData.id)
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: qsTr("Media Widget Accent")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 14
-                        font.weight: Font.DemiBold
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        Repeater {
-                            model: [
-                                { dyn: true, icon: "album", title: qsTr("Dynamic Artwork Accent"), desc: qsTr("Smoothly adapts Media controls & lyrics to the playing song's album art.") },
-                                { dyn: false, icon: "format_color_fill", title: qsTr("Use System Accent"), desc: qsTr("Keeps Media controls matched to your bar's selected accent color.") }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool selected: ControlBus.mediaDynamicAccent === modelData.dyn
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 88
-                                radius: 14
-                                color: selected ? win.theme.colors.selected : (maMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.card)
-                                border.width: selected ? 1.5 : 1
-                                border.color: selected ? win.theme.colors.accent : win.theme.colors.cardBorder
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 10
-
-                                    Text {
-                                        text: modelData.icon
-                                        color: selected ? win.theme.colors.accent : win.theme.colors.text
-                                        font.family: win.theme.popup.iconFont.family
-                                        font.pixelSize: 22
-                                    }
-
-                                    Column {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-
-                                        Text {
-                                            text: modelData.title
-                                            color: win.theme.colors.text
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                        }
-
-                                        Text {
-                                            width: parent.width
-                                            wrapMode: Text.WordWrap
-                                            text: modelData.desc
-                                            color: win.theme.colors.textSecondary
-                                            font.family: win.theme.popup.font.family
-                                            font.pixelSize: 11
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: maMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ControlBus.setSetting("mediaDynamicAccent", modelData.dyn)
-                                }
-                            }
-                        }
-                    }
-
-                    }
-                }
-            }
-
-            // PAGE 5: FINISH
-            Item {
-                anchors.fill: parent
-                visible: opacity > 0.01
-                opacity: win.currentPage === 5 ? 1 : 0
-                x: win.currentPage === 5 ? 0 : 24
-                Behavior on opacity { NumberAnimation { duration: ControlBus.motionFadeDuration; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: ControlBus.motionSpatialDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: ControlBus.motionSpatialCurve } }
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    width: parent.width
-                    spacing: 16
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "check_circle"
-                        color: win.theme.colors.accent
-                        font.family: win.theme.popup.iconFont.family
-                        font.pixelSize: 40
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("You're All Set")
-                        textFormat: Text.PlainText
-                        color: win.theme.colors.text
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 22
-                        font.weight: Font.DemiBold
-                    }
-
-                    WizardCard {
-                        Layout.fillWidth: true
-                        implicitHeight: summaryCol.implicitHeight + 28
-
-                        ColumnLayout {
-                            id: summaryCol
+                        implicitHeight: 36
+                        radius: 10
+                        color: selected ? win.theme.colors.selected : resMouse.containsMouse ? win.theme.colors.controlHover : win.theme.colors.card
+                        border.width: 1
+                        border.color: selected ? win.theme.colors.accent : win.theme.colors.cardBorder
+
+                        Label {
                             anchors.fill: parent
-                            anchors.margins: 14
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            text: (result.selected ? "✓  " : "") + result.modelData.label
+                        }
+
+                        MouseArea {
+                            id: resMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ControlBus.setWeatherLocation(result.modelData.label, result.modelData.lat, result.modelData.lon)
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    visible: ControlBus.weatherCity !== ""
+                    text: qsTr("✓  Selected city: %1").arg(ControlBus.weatherCity)
+                    color: win.theme.colors.success
+                    font.weight: Font.DemiBold
+                }
+
+                SbRow {
+                    theme: win.theme
+                    title: qsTr("Temperature")
+                    value: ControlBus.weatherUnits
+                    choices: [{ value: "metric", label: qsTr("Celsius") }, { value: "imperial", label: qsTr("Fahrenheit") }]
+                    onPicked: v => ControlBus.setSetting("weatherUnits", v)
+                }
+
+                SbRow {
+                    theme: win.theme
+                    title: qsTr("Clock")
+                    value: ControlBus.clock24Hour
+                    choices: [{ value: true, label: qsTr("24-hour") }, { value: false, label: qsTr("12-hour") }]
+                    onPicked: v => ControlBus.setSetting("clock24Hour", v)
+                }
+            }
+
+            // STEP 5: SHORTCUTS
+            Page {
+                step: 4
+
+                Hint {
+                    visible: text !== ""
+                    text: win.hotkeyProblem()
+                    color: win.theme.colors.warning
+                }
+
+                Hint { text: qsTr("Only widgets you switched on are listed. Press Esc to cancel.") }
+
+                Repeater {
+                    model: win.widgetList
+                    delegate: WizardCard {
+                        id: keyRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        visible: win.widgetOn(modelData.on)
+                        implicitHeight: 44
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 8
                             spacing: 10
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Text {
-                                    text: qsTr("Weather City")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                                Item { Layout.fillWidth: true }
-                                Text {
-                                    text: ControlBus.weatherCity !== "" ? ControlBus.weatherCity : qsTr("Not set (set anytime in Weather)")
-                                    color: win.theme.colors.text
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                }
-                            }
-
-                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Text {
-                                    text: qsTr("Appearance")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                                Item { Layout.fillWidth: true }
-                                Text {
-                                    text: ControlBus.themeMode === "wallpaper" ? qsTr("Wallpaper Accent")
-                                        : ControlBus.themeMode === "dark" ? qsTr("Dark")
-                                        : qsTr("Light")
-                                    color: win.theme.colors.text
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                }
-                            }
-
-                            Rectangle { Layout.fillWidth: true; height: 1; color: win.theme.colors.divider }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Text {
-                                    text: qsTr("Media Accent")
-                                    color: win.theme.colors.textSecondary
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                }
-                                Item { Layout.fillWidth: true }
-                                Text {
-                                    text: ControlBus.mediaDynamicAccent ? qsTr("Dynamic Artwork Accent") : qsTr("System / Theme Accent")
-                                    color: win.theme.colors.text
-                                    font.family: win.theme.popup.font.family
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                }
+                            Glyph { text: keyRow.modelData.icon; font.pixelSize: 18 }
+                            Label { Layout.fillWidth: true; elide: Text.ElideRight; text: keyRow.modelData.name }
+                            SbHotkeyPicker {
+                                theme: win.theme
+                                value: ControlBus[keyRow.modelData.key]
+                                action: keyRow.modelData.key
+                                defaultValue: ({ wallpapersHotkey: "alt+e", notesTodoHotkey: "alt+shift+n", controlCenterHotkey: "alt+shift+c" })[keyRow.modelData.key] ?? ""
+                                onHotkeyPicked: keys => ControlBus.setSetting(keyRow.modelData.key, keys)
                             }
                         }
                     }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("You can reopen this wizard and adjust your bar from Settings whenever you need.")
-                        color: win.theme.colors.textTertiary
-                        font.family: win.theme.popup.font.family
-                        font.pixelSize: 11
-                    }
                 }
+            }
+
+            // STEP 6: HOW TO USE IT
+            Page {
+                step: 5
+
+                Tip {
+                    icon: "ads_click"
+                    title: qsTr("Point and click")
+                    desc: qsTr("Rest the mouse on a widget for a quick look. Click it to open more.")
+                }
+
+                Tip {
+                    readonly property var actions: ({ brightness: qsTr("brightness"), volume: qsTr("volume") })
+                    readonly property string leftDoes: actions[ControlBus.hotCornersLeftAction] ?? ""
+                    readonly property string rightDoes: actions[ControlBus.hotCornersRightAction] ?? ""
+                    visible: win.widgetOn("hotCornersEnabled") && (leftDoes !== "" || rightDoes !== "")
+                    icon: "mouse"
+                    title: qsTr("Scroll in the top corners")
+                    desc: [leftDoes !== "" ? qsTr("Top-left changes %1.").arg(leftDoes) : "",
+                           rightDoes !== "" ? qsTr("Top-right changes %1.").arg(rightDoes) : ""].filter(Boolean).join(" ")
+                }
+
+                Tip {
+                    visible: win.widgetOn("controlCenterEnabled")
+                    icon: "tune"
+                    title: qsTr("Quick settings")
+                    desc: ControlBus.controlCenterHotkey === ""
+                        ? qsTr("Move the mouse to the right edge of the screen.")
+                        : qsTr("Move the mouse to the right edge of the screen, or press %1.").arg(win.keyText(ControlBus.controlCenterHotkey))
+                }
+
+                Tip {
+                    visible: win.widgetOn("notesTodoEnabled")
+                    icon: "sticky_note_2"
+                    title: qsTr("Notes and tasks")
+                    desc: ControlBus.notesTodoHotkey === ""
+                        ? qsTr("Open them from the left edge of the screen.")
+                        : qsTr("Open them from the left edge of the screen, or press %1.").arg(win.keyText(ControlBus.notesTodoHotkey))
+                }
+
+                Tip {
+                    visible: win.widgetOn("controlCenterEnabled")
+                    icon: "drag_indicator"
+                    title: qsTr("Make it yours")
+                    desc: qsTr("Choose Arrange in Control Center to drag bar widgets and reorder its sections.")
+                }
+
+                Hint { text: qsTr("To run this setup again, open Settings and choose Open wizard.") }
             }
         }
 
-        // Footer with progress dots + Back / Continue / Finish
         Item {
             id: footerBar
             anchors.bottom: parent.bottom
-            anchors.left: parent.left
+            anchors.left: sidebar.right
             anchors.right: parent.right
-            height: 60
+            height: 68
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 24
+                anchors.leftMargin: 28
                 anchors.rightMargin: 24
 
                 ActionButton {
                     visible: win.currentPage > 0
                     text: qsTr("Back")
-                    onClicked: win.currentPage = Math.max(0, win.currentPage - 1)
-                }
-
-                Item {
-                    visible: win.currentPage === 0
-                    implicitWidth: 88
+                    onClicked: win.goTo(win.currentPage - 1)
                 }
 
                 Item { Layout.fillWidth: true }
 
-                // Progress dots
-                Row {
-                    spacing: 6
-                    Repeater {
-                        model: win.totalPages
-                        delegate: Rectangle {
-                            required property int index
-                            width: index === win.currentPage ? 18 : 6
-                            height: 6
-                            radius: 3
-                            color: index === win.currentPage ? win.theme.colors.accent : Qt.alpha(win.theme.colors.text, 0.22)
-                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                        }
-                    }
+                Label {
+                    Layout.rightMargin: 10
+                    text: qsTr("Step %1 of %2").arg(win.currentPage + 1).arg(win.totalPages)
+                    color: win.theme.colors.textTertiary
+                    font.pixelSize: 12
                 }
-
-                Item { Layout.fillWidth: true }
 
                 ActionButton {
-                    text: win.currentPage === win.totalPages - 1 ? qsTr("Finish") : qsTr("Continue")
                     primary: true
+                    text: win.currentPage === win.totalPages - 1 ? qsTr("Finish") : qsTr("Next")
                     onClicked: {
                         if (win.currentPage === win.totalPages - 1)
                             win.closeWizard(true)
                         else
-                            win.currentPage = Math.min(win.totalPages - 1, win.currentPage + 1)
+                            win.goTo(win.currentPage + 1)
                     }
                 }
             }

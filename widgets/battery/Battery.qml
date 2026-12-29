@@ -25,6 +25,12 @@ Item {
         const id = root.charging ? PowerModes.acModeId : PowerModes.dcModeId
         return id && id.length > 0 ? id : "balanced"
     }
+    // The clicked mode shows as selected while Windows applies it
+    property string pendingPowerMode: ""
+    readonly property string shownPowerMode: pendingPowerMode || activePowerMode
+    onActivePowerModeChanged: if (activePowerMode === pendingPowerMode) pendingPowerMode = ""
+    Timer { id: pendingTimeout; interval: 4000; onTriggered: root.pendingPowerMode = "" }
+
     readonly property bool powerModeSupported: PowerModes.supported
     readonly property bool powerModeApplying: PowerModes.loading
 
@@ -37,10 +43,13 @@ Item {
         const clean = String(modeId || "balanced").toLowerCase()
         if (!PowerModes.supported || PowerModes.loading || clean === activePowerMode)
             return
+        pendingPowerMode = clean
+        pendingTimeout.restart()
         PowerModes.setMode(clean, root.charging ? "ac" : "dc")
     }
 
-    Hotkey {
+    SbHotkey {
+        action: "batteryHotkey"
         keys: (ControlBus.batteryEnabled && root.present) ? ControlBus.batteryHotkey.trim() : ""
         onActivated: batteryDrawer.toggle()
     }
@@ -61,9 +70,10 @@ Item {
         : theme.colors.critical
     readonly property color accentColor: theme.colors.accent
 
-    implicitWidth: (ControlBus.batteryEnabled && present) ? Math.round(row.implicitWidth + 20) : 0
+    implicitWidth: barShown ? Math.round(row.implicitWidth + 20) : 0
     implicitHeight: (ControlBus.batteryEnabled && present) ? 28 : 0
-    visible: ControlBus.batteryEnabled && present
+    readonly property bool barShown: ControlBus.batteryEnabled && present && !(ControlBus.prefs.batteryHideFull && charging && percent >= 99)
+    visible: barShown
 
     // Material Symbols Rounded ligatures, picked by charge level
     readonly property var levelGlyphs: [
@@ -96,8 +106,6 @@ Item {
         return `${Math.max(1, mins)}m`
     }
 
-    property int lastLowBatteryAlert: 0
-
     Process { id: lowBatteryToast }
 
     function sendLowBatteryToast(threshold: int): void {
@@ -126,7 +134,7 @@ Item {
 
     function checkLowBattery(): void {
         if (!ControlBus.batteryAlertsEnabled) {
-            lastLowBatteryAlert = 0
+            ControlBus.lastLowBatteryAlert = 0
             return
         }
         if (!present || charging)
@@ -134,14 +142,14 @@ Item {
         const low = ControlBus.batteryLowThreshold
         const critical = ControlBus.batteryCriticalThreshold
         if (percent > low) {
-            lastLowBatteryAlert = 0
+            ControlBus.lastLowBatteryAlert = 0
             return
         }
-        if (percent <= critical && lastLowBatteryAlert !== critical) {
-            lastLowBatteryAlert = critical
+        if (percent <= critical && ControlBus.lastLowBatteryAlert !== critical) {
+            ControlBus.lastLowBatteryAlert = critical
             sendLowBatteryToast(critical)
-        } else if (percent <= low && percent > critical && lastLowBatteryAlert === 0) {
-            lastLowBatteryAlert = low
+        } else if (percent <= low && percent > critical && ControlBus.lastLowBatteryAlert === 0) {
+            ControlBus.lastLowBatteryAlert = low
             sendLowBatteryToast(low)
         }
     }
@@ -181,20 +189,21 @@ Item {
 
             Text {
                 id: batteryIcon
+                visible: ControlBus.prefs.batteryIcon
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.glyph()
                 textFormat: Text.PlainText
-                color: root.stateColorIcon
+                color: ControlBus.prefs.batteryAccentIcon && root.percent > ControlBus.batteryLowThreshold ? root.accentColor : root.stateColorIcon
                 font.family: root.theme.bar.iconFont.family
                 font.pixelSize: root.theme.bar.iconFont.pixelSize
 
                 opacity: root.charging ? 0.92 : 1.0
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic } }
             }
-            Text {
+            SbRollingText {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: ControlBus.prefs.batteryPercent
                 text: root.percent + "%"
-                textFormat: Text.PlainText
                 color: root.stateColorIcon
                 font.family: root.theme.bar.font.family
                 font.pixelSize: root.theme.bar.font.pixelSize
@@ -270,12 +279,12 @@ Item {
                     anchors.centerIn: parent
                     spacing: 0
 
-                    Text {
+                    SbRollingText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: root.percent + "%"
                         color: root.theme.colors.text
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 16
+                        font.pixelSize: ControlBus.fs(16)
                         font.weight: Font.DemiBold
                     }
 
@@ -284,7 +293,7 @@ Item {
                         text: root.charging ? qsTr("Charging") : qsTr("On battery")
                         color: root.theme.colors.text
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 9
+                        font.pixelSize: ControlBus.fs(10)
                     }
                 }
             }
@@ -295,7 +304,7 @@ Item {
                 text: root.charging ? qsTr("%1 to full").arg(root.timeRemainingText) : qsTr("%1 left").arg(root.timeRemainingText)
                 color: root.theme.colors.textSecondary
                 font.family: root.theme.popup.font.family
-                font.pixelSize: 11
+                font.pixelSize: ControlBus.fs(11)
                 font.weight: Font.Medium
             }
 
@@ -307,7 +316,7 @@ Item {
                     : qsTr("Health %1%").arg(Math.round(root.healthPct))
                 color: root.theme.colors.textTertiary
                 font.family: root.theme.popup.font.family
-                font.pixelSize: 10
+                font.pixelSize: ControlBus.fs(10)
             }
         }
     }
@@ -342,7 +351,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: Math.max(84, heroRow.implicitHeight + 24)
-                radius: 15
+                radius: 16
                 color: root.theme.colors.card
                 border.width: 1
                 border.color: root.theme.colors.cardBorder
@@ -395,12 +404,12 @@ Item {
                             }
                         }
 
-                        Text {
+                        SbRollingText {
                             anchors.centerIn: parent
                             text: root.percent + "%"
                             color: root.theme.colors.text
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 14
+                            font.pixelSize: ControlBus.fs(14)
                             font.weight: Font.DemiBold
                         }
                     }
@@ -415,7 +424,7 @@ Item {
                             text: root.charging ? qsTr("Charging") : qsTr("Discharging")
                             color: root.theme.colors.text
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 13
+                            font.pixelSize: ControlBus.fs(13)
                             font.weight: Font.DemiBold
                         }
 
@@ -429,7 +438,7 @@ Item {
                                 : (root.charging ? qsTr("Plugged in") : qsTr("Estimating time..."))
                             color: root.theme.colors.textSecondary
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 11
+                            font.pixelSize: ControlBus.fs(11)
                         }
                     }
 
@@ -464,7 +473,7 @@ Item {
                     property color valueColor: root.theme.colors.text
                     Layout.fillWidth: true
                     implicitHeight: 48
-                    radius: 13
+                    radius: 12
                     color: root.theme.colors.card
                     border.width: 1
                     border.color: root.theme.colors.cardBorder
@@ -481,14 +490,14 @@ Item {
                             text: metricCard.label
                             color: root.theme.colors.textTertiary
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 10
+                            font.pixelSize: ControlBus.fs(10)
                         }
 
                         Text {
                             text: metricCard.valueText
                             color: metricCard.valueColor
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 13
+                            font.pixelSize: ControlBus.fs(13)
                             font.weight: Font.DemiBold
                         }
                     }
@@ -529,7 +538,7 @@ Item {
                         text: qsTr("Power Mode")
                         color: root.theme.colors.textSecondary
                         font.family: root.theme.popup.font.family
-                        font.pixelSize: 11
+                        font.pixelSize: ControlBus.fs(11)
                         font.weight: Font.Medium
                     }
 
@@ -559,18 +568,29 @@ Item {
                             text: qsTr("Applying...")
                             color: root.theme.colors.accent
                             font.family: root.theme.popup.font.family
-                            font.pixelSize: 10
+                            font.pixelSize: ControlBus.fs(10)
                         }
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 36
-                    radius: 11
+                    implicitHeight: 50
+                    radius: 12
                     color: root.theme.colors.control
                     border.width: 1
                     border.color: root.theme.colors.cardBorder
+
+                    SbSlidingHighlight {
+                        readonly property int current: ["efficiency", "balanced", "performance"].indexOf(root.shownPowerMode)
+                        readonly property real segment: (parent.width - 14) / 3
+                        visible: current >= 0
+                        x: 3 + current * (segment + 4)
+                        y: 3
+                        width: segment
+                        height: parent.height - 6
+                        accent: root.theme.colors.accent
+                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -581,31 +601,28 @@ Item {
                             model: [
                                 { id: "efficiency", label: qsTr("Efficiency"), glyph: "eco" },
                                 { id: "balanced", label: qsTr("Balanced"), glyph: "balance" },
-                                { id: "performance", label: qsTr("Perf"), glyph: "bolt" }
+                                { id: "performance", label: qsTr("Performance"), glyph: "bolt" }
                             ]
                             delegate: Rectangle {
                                 id: modeBtn
                                 required property var modelData
-                                readonly property bool selected: root.activePowerMode === modelData.id
+                                readonly property bool selected: root.shownPowerMode === modelData.id
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 Layout.fillHeight: true
-                                radius: 9
-                                color: selected
-                                    ? Qt.alpha(root.theme.colors.accent, root.theme.dark ? 0.24 : 0.16)
-                                    : (modeArea.containsMouse ? root.theme.colors.hover : "transparent")
-                                border.width: selected ? 1 : 0
-                                border.color: Qt.alpha(root.theme.colors.accent, 0.45)
+                                radius: 8
+                                color: !selected && modeArea.containsMouse ? root.theme.colors.hover : "transparent"
 
                                 Behavior on color { ColorAnimation { duration: ControlBus.motionHoverDuration } }
 
-                                Row {
+                                Column {
                                     anchors.centerIn: parent
-                                    spacing: 4
+                                    width: parent.width - 4
+                                    spacing: 1
 
                                     SbGlyph {
                                         theme: root.theme
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.horizontalCenter: parent.horizontalCenter
                                         text: modeBtn.modelData.glyph
                                         font.family: root.theme.bar.iconFont.family
                                         font.pixelSize: 13
@@ -613,10 +630,14 @@ Item {
                                     }
 
                                     Text {
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.horizontalCenter: parent.horizontalCenter
                                         text: modeBtn.modelData.label
+                                        width: parent.width
+                                        horizontalAlignment: Text.AlignHCenter
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 8
                                         font.family: root.theme.popup.font.family
-                                        font.pixelSize: 11
+                                        font.pixelSize: ControlBus.fs(11)
                                         font.weight: modeBtn.selected ? Font.DemiBold : Font.Medium
                                         color: modeBtn.selected ? root.theme.colors.accent : root.theme.colors.text
                                     }

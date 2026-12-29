@@ -19,6 +19,7 @@ bars:
       duration: 240
     widgets:
       left:
+        - workspaces
         - weather
         - clock
         - activewindow

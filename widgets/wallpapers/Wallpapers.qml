@@ -28,7 +28,6 @@ Item {
         property string icon: "wallpaper"
         property int iconSize: theme.bar.iconFont.pixelSize
         property string hotkey: ControlBus.wallpapersHotkey
-        property string hotkeyScreen: "active"
 
         // Slices & layout (tuned for 1280x800)
         property int thumbnailWidth: 650   // Crisp for 360x202 cards, fast GPU upload
@@ -174,7 +173,6 @@ Item {
     // Periodically sync folder in background when closed so newly added
     // wallpapers appear automatically without slowing down Alt+E.
     Timer {
-        id: folderWatchTimer
         interval: 300000
         repeat: true
         running: ControlBus.wallpapersEnabled && !popup.visible
@@ -215,7 +213,16 @@ Item {
             if (root.settings.adaptiveAccent)
                 root.applyMatugenForWallpaper(path, true)
             if (root.settings.runAfter && root.settings.runAfter.length > 0) {
-                const escaped = path.replace(/"/g, '\\"')
+                // Escape Windows cmd.exe metacharacters safely before substituting {image}
+                const escaped = path
+                    .replace(/\^/g, "^^")
+                    .replace(/%/g, "%%")
+                    .replace(/!/g, "^!")
+                    .replace(/"/g, '""')
+                    .replace(/&/g, "^&")
+                    .replace(/\|/g, "^|")
+                    .replace(/</g, "^<")
+                    .replace(/>/g, "^>")
                 afterProc.command = root.settings.runAfter
                     .map(cmd => cmd.replace(/\{image\}/g, escaped))
                     .join(" && ")
@@ -431,9 +438,9 @@ Item {
         Qt.callLater(() => { if (library) library.refresh() })
     }
 
-    Hotkey {
+    SbHotkey {
+        action: "wallpapersHotkey"
         keys: ControlBus.wallpapersEnabled ? ControlBus.wallpapersHotkey.trim() : ""
-        screen: root.settings.hotkeyScreen
         onActivated: root.togglePopup()
     }
 
@@ -633,10 +640,10 @@ Item {
 
                             Behavior on scale {
                                 enabled: !root.suppressClickSpring
-                                NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 0.65 }
+                                NumberAnimation { duration: ControlBus.ms(300); easing.type: Easing.OutBack; easing.overshoot: 0.65 }
                             }
                             Behavior on opacity {
-                                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: ControlBus.ms(220); easing.type: Easing.OutCubic }
                             }
 
                             transform: Matrix4x4 {

@@ -116,13 +116,20 @@ QtObject {
         ControlBus.syncedTodoEvents = synced
     }
 
+    property bool saveBlocked: false
+
+    readonly property int maxNotes: 500
+    readonly property int maxTodos: 200
+    readonly property bool notesFull: (notes || []).length >= maxNotes
+    readonly property bool todosFull: (todos || []).length >= maxTodos
+
     function scheduleSave(): void {
         if (loaded)
             saveTimer.restart()
     }
 
     function saveNow(): void {
-        if (dataFilePath === "")
+        if (dataFilePath === "" || saveBlocked)
             return
         try {
             const payload = JSON.stringify({
@@ -143,8 +150,9 @@ QtObject {
             syncCalendarEvents()
             return
         }
+        let raw
         try {
-            const raw = FileStore.read(dataFilePath)
+            raw = FileStore.read(dataFilePath)
             if (!raw || String(raw).trim().length === 0) {
                 loaded = true
                 syncCalendarEvents()
@@ -156,7 +164,7 @@ QtObject {
             if (Array.isArray(parsed.notes)) {
                 notes = parsed.notes
                     .filter(n => n && typeof n === "object" && typeof n.id === "string")
-                    .slice(0, 200)
+                    .slice(0, maxNotes)
                     .map(n => ({
                         id: String(n.id),
                         title: String(n.title || "").slice(0, 120),
@@ -185,6 +193,14 @@ QtObject {
             syncCalendarEvents()
         } catch (e) {
             console.warn("NotesTodoStore: failed to parse notes-todo.json:", e)
+            try {
+                if (raw === undefined)
+                    throw new Error("file could not be read")
+                FileStore.write(dataFilePath + ".corrupt-" + Date.now() + ".bak", String(raw))
+            } catch (backupError) {
+                saveBlocked = true
+                console.warn("NotesTodoStore: backup failed, saving is off:", backupError)
+            }
             loaded = true
             syncCalendarEvents()
         }
@@ -209,6 +225,8 @@ QtObject {
     }
 
     function addNote(title: string, body: string, colorTag: string): string {
+        if (notesFull)
+            return ""
         const cleanTitle = String(title || "").trim()
         const cleanBody = String(body || "").trim()
         if (!cleanTitle && !cleanBody)
@@ -226,7 +244,7 @@ QtObject {
             createdAt: now,
             updatedAt: now
         })
-        notes = sortedNotes(next).slice(0, 200)
+        notes = sortedNotes(next)
         scheduleSave()
         return id
     }
@@ -316,6 +334,8 @@ QtObject {
     }
 
     function addTodo(text: string, priority: string, dueDate: string): string {
+        if (todosFull)
+            return ""
         const cleanText = String(text || "").trim()
         if (!cleanText)
             return ""
@@ -332,7 +352,7 @@ QtObject {
             createdAt: now,
             completedAt: 0
         })
-        todos = sortedTodos(next).slice(0, 300)
+        todos = sortedTodos(next)
         syncCalendarEvents()
         scheduleSave()
         return id
